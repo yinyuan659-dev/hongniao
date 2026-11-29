@@ -182,6 +182,17 @@ internal fun groupPreview(msg: LastMsg?, myId: String): String {
     return "${msg.senderNickname}：$text"
 }
 
+/**
+ * 消息列表里把「活动提醒」那一行插到它该在的位置：list 已经按最新一条的时间从新到旧排好，noticeAt 是最新一条提醒的时间。
+ * 返回的列表里 null 就是那一行：排在第一个比它旧的会话前面，都比它新就放最后。noticeAt 是空的（一条提醒都没收到过）就不插。
+ */
+internal fun withNoticeRow(list: List<ConversationItem>, noticeAt: String?): List<ConversationItem?> {
+    if (noticeAt.isNullOrEmpty()) return list
+    val at = parseIso(noticeAt) ?: java.time.Instant.EPOCH
+    val pos = list.indexOfFirst { (parseIso(it.lastMsgAt) ?: java.time.Instant.EPOCH) < at }.let { if (it < 0) list.size else it }
+    return list.take(pos) + listOf<ConversationItem?>(null) + list.drop(pos)
+}
+
 /** 群聊页的路由（单聊的还是各处自己拼的 chatroom/会话id?targetId=…&title=…）。focusMsgId：进去以后定位到这条消息 */
 fun groupChatRoute(convId: String, groupId: String, title: String, focusMsgId: String = ""): String =
     "chatroom/$convId?groupId=$groupId&title=${Uri.encode(title)}" + if (focusMsgId.isEmpty()) "" else "&focusMsgId=$focusMsgId"
@@ -299,17 +310,25 @@ fun MessagesScreen(
     /** 左滑点了「删除」的那个群（已经用不了的群才能删）：先问一句 */
     var hideGroup by remember { mutableStateOf<GroupInfo?>(null) }
 
+    /** 活动提醒（样稿 design/15-event.html 第 5 组）：没看的有几条、最新一条。一条都没收到过（last 是 null）就没有那一行 */
+    var notice by remember { mutableStateOf<EventNoticeSummary?>(null) }
+
     fun loadConvs() { scope.launch { convs = runCatching { Api.getList<ConversationItem>("/im/conversations") }.getOrDefault(convs) } }
     fun loadSum() { scope.launch { runCatching { Api.getObj<MatchSummary>("/match/summary") }.onSuccess { sum = it } } }
+    fun loadNotice() { scope.launch { runCatching { Api.getObj<EventNoticeSummary>("/event/notices/summary") }.onSuccess { notice = it } } }
 
-    // 进来取一次；有人喜欢了我 / 互相喜欢了 / 对方结束了聊天、从喜欢列表（网页）回来、从聊天页回来（未读要清掉），数字和列表都重新取
+    // 进来取一次；有人喜欢了我 / 互相喜欢了 / 对方结束了聊天、从喜欢列表或者提醒列表（网页）回来、从聊天页回来（未读要清掉），数字和列表都重新取
     LaunchedEffect(MatchCenter.version, HnEvents.version, ChatEvents.version) {
         loadConvs()
         loadSum()
+        loadNotice()
     }
     DisposableEffect(Unit) {
         val remove = WsClient.addListener { frame ->
-            when (frame["op"]?.jsonPrimitive?.content) {
+            val op = frame["op"]?.jsonPrimitive?.content
+            // 来了一条活动提醒；提醒看过了（服务器会推 conv_refresh）；断线重连：那一行重新取
+            if (isEventNotice(frame) || op == "conv_refresh" || op == "ws_reopen") loadNotice()
+            when (op) {
                 // conv_refresh：服务端通知会话列表有变
                 "msg", "conv_cleared", "conv_refresh" -> loadConvs()
                 // 群有变化（改名、有人进出、解散…）：推送里带着最新的群信息，这一行马上改；后面跟着的 conv_refresh 再把预览、未读对齐
@@ -325,6 +344,9 @@ fun MessagesScreen(
     }
 
     val entries = remember(convs) { convs.sortedByDescending { parseIso(it.lastMsgAt) ?: java.time.Instant.EPOCH } }
+    // 「活动提醒」那一行和群、单聊混在一起按时间排（有新提醒就到最上面）。列表里用 null 代表这一行
+    val noticeLast = notice?.last
+    val rows: List<ConversationItem?> = remember(entries, noticeLast) { withNoticeRow(entries, noticeLast?.createdAt) }
 
     if (showSearch) {
         ChatSearchDialog(
@@ -392,7 +414,19 @@ fun MessagesScreen(
         LazyColumn(Modifier.fillMaxSize()) {
             // 喜欢我的 / 我喜欢的 / 互相喜欢
             item("likes") { LikeEntries(sum, onNav) }
-            items(entries, key = { "c-${it.id}" }) { c ->
+            items(rows, key = { it?.let { c -> "c-${c.id}" } ?: "event-notice" }) { c ->
+                if (c == null) {
+                    // 活动提醒：橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
+                    MsgListRow(
+                        onClick = { onNav(hnH5("/event/notices")) },
+                        leading = { EventNoticeAvatar(54) },
+                        title = { Text("活动提醒", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                        end = fmtChatTime(noticeLast?.createdAt),
+                        sub = noticeLast?.body?.ifEmpty { noticeLast.title }.orEmpty(),
+                        badge = { com.wh.hongniang.ui.RoundBadge(notice?.unread ?: 0, Modifier.padding(start = 8.dp)) },
+                    )
+                    return@items
+                }
                 val g = c.group
                 if (g != null) {
                     // 群：头像是方的，群名后面有「旅行 / 活动」小标签，预览是「谁：说了什么」；开了免打扰的只显示一个灰点。
@@ -435,7 +469,7 @@ fun MessagesScreen(
                     badge = { com.wh.hongniang.ui.RoundBadge(c.unread, Modifier.padding(start = 8.dp)) },
                 )
             }
-            if (entries.isEmpty()) item("empty") {
+            if (rows.isEmpty()) item("empty") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
                     Text("还没有聊天。\n互相喜欢以后，对方会出现在这里。", color = TextSub, fontSize = 14.sp, lineHeight = 26.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
@@ -1012,10 +1046,15 @@ fun ChatRoomScreen(
         }
 
         // 线路群顶上钉着这条线路，点了看线路详情（网页；?from=group 让那一页的「进入群聊」直接退回这里，不再叠一层聊天页）。
-        // 活动群的卡片第 3 步做活动时加在这里
         val tripId = g?.takeIf { isGroup && it.kind == "trip" }?.refId?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() && it != "0" }
         if (tripId != null) {
             TripPinCard(tripId, reloadKey = "$reopen-${g?.state}") { onNav(hnH5("/trip/$tripId?from=group")) }
+        }
+        // 活动群顶上钉着这个活动（时间、集合地点、费用），点了看活动详情。发起人改了时间 / 地点，群里会出一行灰字，数到多了一行就重新取
+        val eventId = g?.takeIf { isGroup && it.kind == "event" }?.refId?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() && it != "0" }
+        if (eventId != null) {
+            val changes = remember(messages) { messages.count { isEventChangeNote(it.type, it.content) } }
+            EventPinCard(eventId, reloadKey = "$reopen-${g?.state}-$changes") { onNav(hnH5("/event/$eventId?from=group")) }
         }
         if (pins.isNotEmpty()) {
             PinBar(

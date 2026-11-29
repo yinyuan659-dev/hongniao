@@ -8,8 +8,9 @@
  *     file 的 content 为 {url,name,size,mime}，url 来自 POST /upload/file（见 im.service sanitizeFile）
  *   { op: "read", conversationId, msgId }
  *   { op: "ping" }
- *   { op: "watch", topic: "trip", on: true|false }
- *       正停在某一类页面上（旅行首页、排行榜、领队页、线路详情）：登记 / 取消。服务器只把那一类的变化推给登记着的人（见 watch.registry.ts）。
+ *   { op: "watch", topic: "trip" | "event", on: true|false }
+ *       正停在某一类页面上（trip：旅行首页、排行榜、领队页、线路详情；event：相亲活动的列表、详情）：登记 / 取消。
+ *       服务器只把那一类的变化推给登记着的人（见 watch.registry.ts）。
  *       连接断了自动取消，重连后要重新发。
  *
  * 服务端 -> 客户端：
@@ -29,6 +30,11 @@
  *   { op: "trip", data: { event, tripId?, leaderId?, pass?, on? } }
  *       领队旅行有变化（见 trip.service.ts）：event = trip（某条线路变了）| rank（排行榜变了）——只推给发过 watch 的人；
  *       review（审核结果，给领队）| leader（被设为 / 取消领队，给本人）。客户端收到后重新取那一页。
+ *   { op: "event", data: { event, eventId, city? } }
+ *       相亲活动有变化（见 event.service.ts）：event = new（这个城市有新活动）| change（报名人数 / 时间 / 地点 / 名额变了）|
+ *       end（到开始时间了，不能再报名）| off（取消了 / 被下架了）。只推给发过 watch(event) 的人，外加这个活动的发起人。客户端收到后重新取那一页。
+ *   { op: "notify", event: "event", data: { title, body, refId } }
+ *       相亲活动的提醒（消息页里「活动提醒」那一行）：title = 新活动 | 时间改了 | 地点改了 | 取消了 | 被下架，refId = 活动 id。
  *
  * 群聊：msg 帧里 convType=2，带 groupId、groupName；type=sys 是群里中间那行灰色小字，content 是 {k, text}。
  * 群用不了时 error 帧带 code：group_left（我不在群里了）/ group_dissolved / group_closed。

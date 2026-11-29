@@ -259,6 +259,138 @@ fun TripPinCard(tripId: String, reloadKey: String, onOpen: () -> Unit) {
     }
 }
 
+// ---------- 同城相亲活动（第 3 步，样稿 design/15-event.html）在原生这边的几样 ----------
+// 活动的页面（大厅的列表、详情、发起、提醒列表、设置）都是网页；原生只有：活动群顶上的活动卡、消息页「活动提醒」那一行、「看地图」。
+
+/** 活动的费用：type 0 免费 | 1 AA | 2 发起人给参与的人钱（amount 元 / 人，to 0 都给 | 1 男生 | 2 女生） */
+@Serializable
+data class EventPinFee(val type: Int = 0, val amount: Int = 0, val to: Int = 0)
+
+/** 活动卡上用到的几项（GET /event/detail/:id 返回的东西里的） */
+@Serializable
+data class EventPinInfo(
+    val id: String = "",
+    /** 开始时间（ISO） */
+    val startAt: String = "",
+    /** 发起人写的集合地点那句话 */
+    val place: String = "",
+    /** open 报名中 | full 人齐了 | ended 已结束 | cancelled 发起人取消了 | off 平台下架了 */
+    val state: String = "open",
+    val fee: EventPinFee = EventPinFee(),
+)
+
+/** 北京时间的「周六 12 月 5 日 09:00」（和网页 event.tsx 的 whenFull、后端群里的灰字是一个写法）。读不出来返回空字符串 */
+internal fun eventWhenText(iso: String): String {
+    val t = parseIso(iso)?.atOffset(java.time.ZoneOffset.ofHours(8)) ?: return ""
+    val week = "一二三四五六日"[t.dayOfWeek.value - 1]
+    return "周$week ${t.monthValue} 月 ${t.dayOfMonth} 日 ${"%02d:%02d".format(t.hour, t.minute)}"
+}
+
+/** 费用小标：免费 / AA / 给女生 ¥50 / 人（和网页 event.tsx 的 feeTag 一个写法） */
+internal fun eventFeeTag(f: EventPinFee): String = when (f.type) {
+    0 -> "免费"
+    1 -> "AA"
+    else -> when (f.to) { 1 -> "给男生 ¥${f.amount} / 人"; 2 -> "给女生 ¥${f.amount} / 人"; else -> "每人给 ¥${f.amount}" }
+}
+
+/**
+ * 活动群的聊天页顶上钉着的那张活动卡（样稿第 4 组右屏；网页端是 web/src/event.tsx 的 EventPin）：时间、集合地点、费用，点了看活动详情（网页）。
+ * 活动不在了（服务器回 404）、取消了、被下架了就不显示；到点结束的还钉着（群还要留 3 天）。
+ * reloadKey 变了就重新取一次：群的状态变了（取消 / 下架时群会解散）、群里出了「发起人把时间 / 地点改成了…」那行灰字。
+ */
+@Composable
+fun EventPinCard(eventId: String, reloadKey: String, onOpen: () -> Unit) {
+    var info by remember(eventId) { mutableStateOf<EventPinInfo?>(null) }
+    LaunchedEffect(eventId, reloadKey) {
+        info = runCatching { Api.getObj<EventPinInfo>("/event/detail/$eventId") }.getOrNull()
+    }
+    val e = info?.takeIf { it.state != "cancelled" && it.state != "off" } ?: return
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
+            .shadow(5.dp, shape, ambientColor = Color(0x402B1C22), spotColor = Color(0x402B1C22))
+            .clip(shape).background(Color.White).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(AVATAR_EVENT), contentAlignment = Alignment.Center) {
+            LineIcon(IC_LEAF, Color.White, 22.dp)
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
+            Text(eventWhenText(e.startAt), color = Color(0xFF2B1C22), fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${e.place} · ${eventFeeTag(e.fee)}", color = Color(0xFFBCB0B4), fontSize = 11.sp, lineHeight = 16.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text("看活动 ›", color = Color(0xFF8C7D83), fontSize = 12.5.sp, maxLines = 1)
+    }
+}
+
+/** 群里那行灰字是不是「发起人把时间 / 集合地点改成了…」（内容是 {k, text}，k 是 event_time / event_place）：是的话活动卡要重新取 */
+internal fun isEventChangeNote(type: String, content: String): Boolean =
+    type == "sys" && runCatching { Api.json.parseToJsonElement(content).jsonObject["k"]?.jsonPrimitive?.content }.getOrNull().orEmpty().startsWith("event_")
+
+/** 消息页「活动提醒」那一行要的（GET /event/notices/summary）：没看的有几条、最新一条。一条都没收到过 last 是 null，那一行不显示 */
+@Serializable
+data class EventNoticeLast(val title: String = "", val body: String = "", val createdAt: String = "")
+
+@Serializable
+data class EventNoticeSummary(val unread: Int = 0, val last: EventNoticeLast? = null)
+
+/** 这一帧是不是来了一条活动提醒：{ op: "notify", event: "event", data: { title, body, refId } } */
+fun isEventNotice(frame: JsonObject): Boolean =
+    (frame["op"] as? JsonPrimitive)?.content == "notify" && (frame["event"] as? JsonPrimitive)?.content == "event"
+
+internal val IC_BELL = listOf(
+    "M10.268 21a2 2 0 0 0 3.464 0",
+    "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",
+)
+private val AVATAR_BELL = Brush.linearGradient(listOf(Color(0xFFFF9F43), Color(0xFFFF6B6B)))
+
+/** 「活动提醒」那一行的头像：橙色的圆角方块 + 铃铛 */
+@Composable
+fun EventNoticeAvatar(size: Int = 54) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3f).dp)).background(AVATAR_BELL), contentAlignment = Alignment.Center) {
+        LineIcon(IC_BELL, Color.White, (size * 0.44f).dp)
+    }
+}
+
+/** 「看地图」要的那个点：纬度、经度都得是数字、在范围里，不然返回 null（不开地图） */
+internal fun mapPoint(lat: String, lng: String): Pair<Double, Double>? {
+    val a = lat.trim().toDoubleOrNull() ?: return null
+    val b = lng.trim().toDoubleOrNull() ?: return null
+    if (a.isNaN() || b.isNaN() || a < -90 || a > 90 || b < -180 || b > 180) return null
+    return a to b
+}
+
+private fun urlPart(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+/** 高德地图 App 认的地址：在地图上标出这个点。dev=0 = 坐标已经是国内地图那一套（GCJ-02），不用它再换算 */
+internal fun amapAppUri(lat: Double, lng: Double, name: String): String =
+    "androidamap://viewMap?sourceApplication=yixianqian&poiname=${urlPart(name)}&lat=$lat&lon=$lng&dev=0"
+
+/** 高德的网页（没装高德 App 时用系统浏览器开）；和网页端 bridge.ts 的 openMap 开的是同一个地址 */
+internal fun amapWebUri(lat: Double, lng: Double, name: String): String =
+    "https://uri.amap.com/marker?position=$lng,$lat&name=${urlPart(name)}&coordinate=gaode&src=yixianqian"
+
+/**
+ * 「看地图」（相亲活动的集合地点，用户 2026-11-29 定的）：安卓开高德地图 App，没装就用系统浏览器开高德的网页。App 里不装任何地图 SDK。
+ * lat / lng 是国内地图那一套坐标（GCJ-02），是网页从 /event/detail 的 map 里拿了传过来的。开成了返回 true。
+ */
+fun openMapApp(ctx: android.content.Context, lat: String, lng: String, name: String): Boolean {
+    val (a, b) = mapPoint(lat, lng) ?: return false
+    val title = name.trim().take(60)
+    fun start(uri: String, pkg: String?): Boolean = runCatching {
+        ctx.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)).apply {
+                if (pkg != null) setPackage(pkg)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    }.isSuccess
+    return start(amapAppUri(a, b, title), "com.autonavi.minimap") || start(amapWebUri(a, b, title), null)
+}
+
 /** 群名后面的「旅行 / 活动」小标签 */
 @Composable
 fun KindTag(kind: String, modifier: Modifier = Modifier) {

@@ -62,6 +62,12 @@ model User {
   leaderIntroPending String? @map("leader_intro_pending") @db.VarChar(120)
   /// 返佣比例（百分数 0～100），每个人可以单独设，和是不是领队无关；空 = 用默认的（设置项 referral_default_rate，没设过是 70）
   referralRate Int?     @map("referral_rate")
+  /// 相亲活动的提醒（第 3 步）：附近的异性发起了活动，要不要给我发一条提醒
+  eventNotify  Boolean  @default(true) @map("event_notify")
+  /// 多少公里以内的活动推给我：5 / 10 / 30；0 = 全城（同一个城市的都推）
+  eventKm      Int      @default(10) @map("event_km")
+  /// 只要这些类型的活动（逗号分开的类型代号，见 event.service.ts 的 EVENT_KINDS）；空 = 什么类型都推
+  eventKinds   String   @default("") @map("event_kinds") @db.VarChar(80)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -124,6 +130,55 @@ model TripOrder {
   @@index([leaderId, createdAt])
   @@index([userId])
   @@map("trip_order")
+}
+
+/// 用户自己发起的同城相亲活动（第 3 步，样稿 design/15-event.html）。一个活动 = 一个群（发起人是群主）。
+/// 先发后审：发布了马上显示，靠举报下架。「报名中 / 人齐了 / 已结束」不存库：到了 startAt 就算已结束，人数当场数群成员。
+/// 谁报了名不另记：在这个活动的群里（group_member.status = 0）就是报了名，被移出的（status >= 2）不能再报。
+model Event {
+  id          BigInt   @id @default(autoincrement())
+  hostId      BigInt   @map("host_id")
+  /// 发起人的性别（1 男 2 女，发起时记下来）：他占自己这一边的一个名额
+  hostGender  Int      @map("host_gender") @db.TinyInt
+  /// 类型代号：hike 徒步 | camp 露营 | ride 骑行 | frisbee 飞盘 | board 桌游 | meal 聚餐 | other 其他
+  kind        String   @db.VarChar(10)
+  title       String   @db.VarChar(40)
+  startAt     DateTime @map("start_at")
+  /// 集合地点：发起人写的那句话（给人看的）
+  place       String   @db.VarChar(60)
+  /// 发起人在地图服务查到的几个地点里选中的那一个：名字、地址。没选（用的是手机位置 / 没有位置）就是空
+  placeName   String   @default("") @map("place_name") @db.VarChar(80)
+  placeAddr   String   @default("") @map("place_addr") @db.VarChar(120)
+  /// 活动算哪个城市（不带「市」，和 user.city_name 同一种写法）、哪个区
+  cityName    String   @default("") @map("city_name") @db.VarChar(30)
+  district    String   @default("") @db.VarChar(30)
+  /// 活动的位置。存的是手机定位那一套坐标（WGS-84），和 user.latitude / longitude 能直接算距离；地图服务给的坐标存之前换算过
+  latitude    Decimal? @db.Decimal(10, 6)
+  longitude   Decimal? @db.Decimal(10, 6)
+  /// 位置从哪来：map 地图服务查到、发起人选的 | phone 发起人手机当时的位置 | none 没有（不显示距离，提醒按全城推）
+  locFrom     String   @default("none") @map("loc_from") @db.VarChar(6)
+  /// 男、女各几个名额（算上发起人自己）
+  maleQuota   Int      @map("male_quota")
+  femaleQuota Int      @map("female_quota")
+  /// 费用：0 免费 | 1 各付各的（AA）| 2 发起人给参与的人钱（线下自己给，App 不经手）
+  feeType     Int      @default(1) @map("fee_type") @db.TinyInt
+  /// feeType = 2 时：每人多少元；给谁（0 都给 1 给男生 2 给女生）
+  feeAmount   Int      @default(0) @map("fee_amount")
+  feeTo       Int      @default(0) @map("fee_to") @db.TinyInt
+  note        String   @default("") @db.VarChar(500)
+  /// 0 正常 | 1 发起人取消了 | 2 平台下架
+  status      Int      @default(0) @db.TinyInt
+  /// 平台下架的原因（给发起人看）
+  offReason   String   @default("") @map("off_reason") @db.VarChar(200)
+  /// 这个活动的群（发布时建）
+  groupId     BigInt?  @map("group_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([cityName, status, startAt])
+  @@index([hostId, startAt])
+  @@index([status, startAt])
+  @@map("event")
 }
 
 /// 登录设备：一个账号可以挂多台设备（手机 + 网页）。账号认人（身份证），设备只是登录这个账号的钥匙。
@@ -906,11 +961,11 @@ model Follow {
 model Notification {
   id         BigInt   @id @default(autoincrement())
   userId     BigInt   @map("user_id")
-  /// comment | task
+  /// comment | task | event（event：相亲活动的提醒，title 是哪一种——新活动 / 时间改了 / 地点改了 / 取消了 / 被下架，见 event.service.ts）
   kind       String   @db.VarChar(10)
   title      String   @db.VarChar(60)
   body       String   @default("") @db.VarChar(200)
-  /// 关联对象：comment=momentId task=orderId
+  /// 关联对象：comment=momentId task=orderId event=活动 id
   refId      BigInt   @default(0) @map("ref_id")
   fromUserId BigInt?  @map("from_user_id")
   isRead     Boolean  @default(false) @map("is_read")
@@ -937,7 +992,7 @@ model Report {
   id         BigInt   @id @default(autoincrement())
   reporterId BigInt   @map("reporter_id")
   targetUserId BigInt @map("target_user_id")
-  /// user|moment|message|group（group：举报整个群，targetId = 群 id，targetUserId = 群主）
+  /// user|moment|message|group|event（group：举报整个群，targetId = 群 id，targetUserId = 群主；event：举报一个相亲活动，targetId = 活动 id，targetUserId = 发起人）
   targetType String   @map("target_type") @db.VarChar(10)
   targetId   BigInt   @default(0) @map("target_id")
   reason     String   @db.VarChar(500)

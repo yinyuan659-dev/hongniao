@@ -44,7 +44,7 @@ OVER = """() => {
 
 
 def main():
-    errors, hits = [], []
+    errors, hits, ev_hits = [], [], []
     with sync_playwright() as p:
         b = p.chromium.launch(channel='msedge', headless=True, args=['--no-proxy-server', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable'])
         try:
@@ -55,6 +55,7 @@ def main():
             F = ctx.new_page()
             F.on('pageerror', lambda e: errors.append(str(e)[:200]))
             F.on('request', lambda r: hits.append(r.url) if r.url.endswith('/api/trip/home') else None)
+            F.on('request', lambda r: ev_hits.append(r.url) if '/api/event/list' in r.url else None)
             F.goto(W.SITE + '/')
             F.wait_for_url('**/#/plaza', timeout=20000)
             print('服务器上的网页' if W.LIVE else '本机 web/dist')
@@ -83,14 +84,20 @@ def main():
             F.locator('.tp-tt [data-tab="trip"]').click()
             F.wait_for_timeout(1500)
             ok(len(hits) == n0 + 2, '再点一下已经选中的「旅行」：又取了一次', len(hits) - n0)
+            # 「相亲活动」2026-11-29 起有内容了（活动列表）：往下拉、再点一下 tab 都重新取一次列表
             F.locator('.tp-tt [data-tab="event"]').click()
-            ok(visible(F, '相亲活动即将开放'), '切到「相亲活动」')
-            n1 = len(hits)
+            ok(visible(F, '附近的') and F.locator('.ev-sub span').count() == 3, '切到「相亲活动」：三个小标签')
+            F.wait_for_timeout(1500)
+            e1 = len(ev_hits)
+            ok(e1 >= 1, '进「相亲活动」取了一次活动列表', e1)
             seen = F.evaluate(PULL, 220)
             ok(seen.startswith('松开刷新|') and visible(F, '刷新中…', 2000), '「相亲活动」也能往下拉：提示「松开刷新」→「刷新中…」', seen)
-            F.wait_for_timeout(1200)
-            ok(F.locator('.tp-hall .small').evaluate('e => e.getBoundingClientRect().height') == 0 and visible(F, '相亲活动即将开放') and len(hits) == n1,
-               '刷新完收回去，还在「相亲活动」（它现在没有内容可取）', len(hits) - n1)
+            F.wait_for_timeout(1500)
+            ok(F.locator('.tp-hall .small').evaluate('e => e.getBoundingClientRect().height') == 0 and F.locator('.ev-sub span').count() == 3 and len(ev_hits) == e1 + 1 and F.locator('[data-info="refresh-failed"]').count() == 0,
+               '刷新完收回去，还在「相亲活动」，活动列表重新取了一次', len(ev_hits) - e1)
+            F.locator('.tp-tt [data-tab="event"]').click()
+            F.wait_for_timeout(1500)
+            ok(len(ev_hits) == e1 + 2, '再点一下已经选中的「相亲活动」：又取了一次', len(ev_hits) - e1)
             F.locator('.tp-tt [data-tab="trip"]').click()
             F.wait_for_timeout(1200)
 

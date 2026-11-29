@@ -11,6 +11,8 @@ const FEATURE_TITLE: Record<string, string> = {
   keytest: '测试 Key',
   reason: '推荐理由',
   ice: '开场白',
+  trip: '发布线路',
+  event: '发起活动',
 };
 
 /** 固定扣费（AiLedger 里非充值的 type）在明细里显示成什么名字 */

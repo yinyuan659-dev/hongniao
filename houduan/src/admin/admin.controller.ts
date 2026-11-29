@@ -11,6 +11,7 @@ import { GroupService } from '../im/group.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { DeepService } from '../hn/deep.service';
 import { TripService } from '../trip/trip.service';
+import { EventService } from '../event/event.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { getMatchConfig, setMatchConfig } from '../common/chat-gate';
 import { getKycRequired, setKycRequired } from '../common/kyc-gate';
@@ -28,6 +29,7 @@ export class AdminController {
     private readonly aiWallet: AiWalletService,
     private readonly deep: DeepService,
     private readonly trips: TripService,
+    private readonly events: EventService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -269,8 +271,11 @@ export class AdminController {
 
   @Post('users/:id/status')
   @UseGuards(AdminGuard)
-  setStatus(@Param('id') id: string, @Body() body: { status: number }) {
-    return this.admin.setUserStatus(BigInt(id), body.status);
+  async setStatus(@Param('id') id: string, @Body() body: { status: number }) {
+    const r = await this.admin.setUserStatus(BigInt(id), body.status);
+    // 封号：他发起的、还没开始的相亲活动一起下架（群解散，报了名的人收到提醒）
+    if (Number(body.status) === 1) return { ...r, ...(await this.events.offAllOf(BigInt(id), '发起人的账号已被封禁')) };
+    return r;
   }
 
   // ---------- 领队、返佣比例、线路审核（第 2 步「领队旅行」，规则见 trip.service.ts） ----------
@@ -336,6 +341,36 @@ export class AdminController {
   @UseGuards(AdminGuard)
   tripDeleteTest(@Param('id') id: string) {
     return this.trips.adminDeleteTest(BigInt(id));
+  }
+
+  // ---------- 相亲活动（第 3 步，先发后审：靠举报下架，规则见 event.service.ts） ----------
+
+  /** 活动列表：cat = on 还没开始的（默认）| ended 已经开始的 | off 取消 / 下架的 | all；每条带 pendingReports = 没处理的举报数 */
+  @Get('events')
+  @UseGuards(AdminGuard)
+  eventList(@Query('cat') cat?: string, @Query('page') page?: string, @Query('size') size?: string) {
+    return this.events.adminList(cat, Number(page) || 1, Number(size) || 20);
+  }
+
+  /** 平台下架一个活动 { reason }（要写原因，发起人看得到）：活动群解散，发起人和报了名的人收到提醒 */
+  @Post('events/:id/off')
+  @UseGuards(AdminGuard)
+  eventOff(@Param('id') id: string, @Body() body: { reason?: string }) {
+    return this.events.adminOff(BigInt(id), body?.reason);
+  }
+
+  /** 只给自测用（标题以【自测】开头的才行）{ inSec }：把开始时间挪到 3～600 秒以后，好当场测「到点了自动结束」 */
+  @Post('events/:id/test-start')
+  @UseGuards(AdminGuard)
+  eventTestStart(@Param('id') id: string, @Body() body: { inSec?: number }) {
+    return this.events.adminTestStart(BigInt(id), body?.inSec);
+  }
+
+  /** 彻底删掉一个自测的活动（标题以【自测】开头的才行）：它的群、提醒、举报一起删 */
+  @Post('events/:id/delete-test')
+  @UseGuards(AdminGuard)
+  eventDeleteTest(@Param('id') id: string) {
+    return this.events.adminDeleteTest(BigInt(id));
   }
 
   // ---------- 通话日志 ----------

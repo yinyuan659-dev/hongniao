@@ -305,6 +305,187 @@ struct TripPinCard: View {
     }
 }
 
+// MARK: - 同城相亲活动（第 3 步，样稿 design/15-event.html）在原生这边的几样
+// 活动的页面（大厅的列表、详情、发起、提醒列表、设置）都是网页；原生只有：活动群顶上的活动卡、消息页「活动提醒」那一行、「看地图」。
+// 对着安卓 GroupScreens.kt 里同名的那几样写的。和这个文件别的部分一样：在 Windows 上写的，没有编译验证过。
+
+/// 活动的费用：type 0 免费 | 1 AA | 2 发起人给参与的人钱（amount 元 / 人，to 0 都给 | 1 男生 | 2 女生）
+struct EventPinFee: Codable {
+    var type: Int? = nil
+    var amount: Int? = nil
+    var to: Int? = nil
+}
+
+/// 活动卡上用到的几项（GET /event/detail/:id 返回的东西里的）
+struct EventPinInfo: Codable {
+    var id: String = ""
+    /// 开始时间（ISO）
+    var startAt: String? = nil
+    /// 发起人写的集合地点那句话
+    var place: String? = nil
+    /// open 报名中 | full 人齐了 | ended 已结束 | cancelled 发起人取消了 | off 平台下架了
+    var state: String? = nil
+    var fee: EventPinFee? = nil
+}
+
+/// 北京时间的「周六 12 月 5 日 09:00」（和网页 event.tsx 的 whenFull、后端群里的灰字是一个写法）。读不出来返回空字符串
+func eventWhenText(_ iso: String?) -> String {
+    guard let d = parseIsoDate(iso) else { return "" }
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600) ?? .current
+    let c = cal.dateComponents([.month, .day, .hour, .minute, .weekday], from: d)
+    // weekday：1 是周日，7 是周六
+    let names = ["日", "一", "二", "三", "四", "五", "六"]
+    let week = names[max(0, min(6, (c.weekday ?? 1) - 1))]
+    let hm = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    return "周\(week) \(c.month ?? 0) 月 \(c.day ?? 0) 日 \(hm)"
+}
+
+/// 费用小标：免费 / AA / 给女生 ¥50 / 人（和网页 event.tsx 的 feeTag 一个写法）
+func eventFeeTag(_ f: EventPinFee?) -> String {
+    let amount = f?.amount ?? 0
+    switch f?.type ?? 0 {
+    case 0: return "免费"
+    case 1: return "AA"
+    default:
+        switch f?.to ?? 0 {
+        case 1: return "给男生 ¥\(amount) / 人"
+        case 2: return "给女生 ¥\(amount) / 人"
+        default: return "每人给 ¥\(amount)"
+        }
+    }
+}
+
+/// 活动群的聊天页顶上钉着的那张活动卡（样稿第 4 组右屏；网页端是 web/src/event.tsx 的 EventPin）：时间、集合地点、费用，点了看活动详情（网页）。
+/// 活动不在了（服务器回 404）、取消了、被下架了就不显示；到点结束的还钉着（群还要留 3 天）。
+/// reloadKey 变了就重新取一次：群的状态变了（取消 / 下架时群会解散）、群里出了「发起人把时间 / 地点改成了…」那行灰字。
+struct EventPinCard: View {
+    let eventId: String
+    let reloadKey: String
+    let onOpen: () -> Void
+    @State private var info: EventPinInfo?
+
+    /// 要显示的那一份：取消了、被下架了的不显示
+    private var shown: EventPinInfo? {
+        guard let info, info.state != "cancelled", info.state != "off" else { return nil }
+        return info
+    }
+
+    var body: some View {
+        // 外面这层一直在（没有卡片时是一条 0 高的透明条），下面的 .task 才有地方挂
+        ZStack {
+            if let e = shown {
+                Button(action: onOpen) { card(e) }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }
+        .task(id: "\(eventId)|\(reloadKey)") {
+            if let v: EventPinInfo = try? await Api.request("/event/detail/\(eventId)") { info = v } else { info = nil }
+        }
+    }
+
+    private func card(_ e: EventPinInfo) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.184, green: 0.365, blue: 0.314), Color(red: 0.435, green: 0.627, blue: 0.478), Color(red: 0.812, green: 0.890, blue: 0.706)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                Image(systemName: "leaf.fill").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.white)
+            }
+            .frame(width: 46, height: 46)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(eventWhenText(e.startAt)).font(.system(size: 13.5, weight: .bold)).foregroundStyle(HnTheme.ink).lineLimit(1)
+                Text("\(e.place ?? "") · \(eventFeeTag(e.fee))")
+                    .font(.system(size: 11)).foregroundStyle(HnTheme.ink3).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Text("看活动 ›").font(.system(size: 12.5)).foregroundStyle(HnTheme.ink2).fixedSize()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: Color(red: 0.169, green: 0.110, blue: 0.133).opacity(0.07), radius: 7, x: 0, y: 4)
+        .contentShape(Rectangle())
+    }
+}
+
+/// 群里那行灰字是不是「发起人把时间 / 集合地点改成了…」（内容是 {k, text}，k 是 event_time / event_place）：是的话活动卡要重新取
+func isEventChangeNote(type: String, content: String) -> Bool {
+    guard type == "sys", let obj = try? JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: Any] else { return false }
+    return (obj["k"] as? String ?? "").hasPrefix("event_")
+}
+
+/// 消息页「活动提醒」那一行要的（GET /event/notices/summary）：没看的有几条、最新一条。一条都没收到过 last 是空的，那一行不显示
+struct EventNoticeLast: Codable {
+    var title: String? = nil
+    var body: String? = nil
+    var createdAt: String? = nil
+}
+
+struct EventNoticeSummary: Codable {
+    var unread: Int? = nil
+    var last: EventNoticeLast? = nil
+}
+
+/// 这一帧是不是来了一条活动提醒：{ op: "notify", event: "event", data: { title, body, refId } }
+func isEventNotice(_ frame: [String: Any]) -> Bool {
+    (frame["op"] as? String) == "notify" && (frame["event"] as? String) == "event"
+}
+
+/// 「活动提醒」那一行的头像：橙色的圆角方块 + 铃铛
+struct EventNoticeAvatar: View {
+    var size: CGFloat = 54
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 1.0, green: 0.624, blue: 0.263), Color(red: 1.0, green: 0.420, blue: 0.420)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            Image(systemName: "bell.fill").font(.system(size: size * 0.4, weight: .medium)).foregroundStyle(Color.white)
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+    }
+}
+
+/// 「看地图」（相亲活动的集合地点，用户 2026-11-29 定的）：iOS 开苹果自带的地图，在地图上标出这个点。App 里不装任何地图 SDK。
+/// lat / lng 是国内地图那一套坐标（GCJ-02），是网页从 /event/detail 的 map 里拿了传过来的；
+/// 苹果地图在国内用的也是这一套，所以原样传。【这一点没有在真机上验证过：点开以后标的位置对不对，要在 iPhone 上看一眼】
+@discardableResult
+func openAppleMap(lat: Double, lng: Double, name: String) -> Bool {
+    var comps = URLComponents(string: "https://maps.apple.com/")
+    comps?.queryItems = [
+        URLQueryItem(name: "ll", value: "\(lat),\(lng)"),
+        URLQueryItem(name: "q", value: name.isEmpty ? "集合地点" : name),
+    ]
+    guard let url = comps?.url else { return false }
+    UIApplication.shared.open(url)
+    return true
+}
+
+/// 网页通过桥发来的「看地图」：{ type: "openMap", lat, lng, name }。坐标不是数字、出了范围就不开。
+/// 大厅的网页容器和另开的那种内嵌网页容器（HnWebPage）都认，两边注入的 window.__hnMap 就是告诉网页「这一版认识 openMap」。
+func handleOpenMapMessage(_ body: [String: Any]) {
+    let num: (Any?) -> Double? = { v in
+        if let n = v as? NSNumber { return n.doubleValue }
+        if let s = v as? String { return Double(s) }
+        return nil
+    }
+    guard let lat = num(body["lat"]), let lng = num(body["lng"]),
+          lat >= -90, lat <= 90, lng >= -180, lng <= 180 else {
+        GameLog.log("bridge: openMap rejected, bad point")
+        return
+    }
+    let name = String((body["name"] as? String ?? "").prefix(60))
+    DispatchQueue.main.async { openAppleMap(lat: lat, lng: lng, name: name) }
+}
+
 /// 群名后面的「旅行 / 活动」小标签
 struct KindTag: View {
     let kind: String

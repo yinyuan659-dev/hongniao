@@ -10,6 +10,8 @@ import { t } from '../i18n';
 import { MatchSummary } from '../match';
 import { useApp } from '../store';
 import { GroupAvatar, GroupEvent, GroupLite, KindTag, stateAfter, sysText } from '../group';
+import { useNoticeSummary } from '../event';
+import { Ic } from '../hn';
 import '../hn.css';
 
 interface ConversationItem {
@@ -110,6 +112,8 @@ export function ChatListPage() {
 
   /** 顶上三个数字：喜欢我的 / 我喜欢的 / 互相喜欢 */
   const [sum, setSum] = useState<MatchSummary | null>(null);
+  /** 活动提醒：没看的有几条、最新一条（来了新的、看过了都会自己更新） */
+  const notice = useNoticeSummary();
 
   const loadConvs = () => api<ConversationItem[]>('/im/conversations').then(setConvs).catch(() => {});
   const loadSum = () => api<MatchSummary>('/match/summary').then(setSum).catch(() => {});
@@ -145,6 +149,25 @@ export function ChatListPage() {
 
   // 会话按最新消息时间排，最新的在上
   const entries = [...convs].sort((a, b) => new Date(b.lastMsgAt).getTime() - new Date(a.lastMsgAt).getTime());
+  // 「活动提醒」那一行（样稿 design/15-event.html 第 5 组）：和群、单聊混在一起按时间排，有新提醒就到最上面；一条提醒都没收到过的人没有这一行
+  const noticeAt = notice?.last ? new Date(notice.last.createdAt).getTime() : 0;
+  const noticeIdx = notice?.last ? entries.findIndex((c) => new Date(c.lastMsgAt).getTime() < noticeAt) : -1;
+  const noticePos = !notice?.last ? -1 : noticeIdx === -1 ? entries.length : noticeIdx;
+  const noticeRow = notice?.last && (
+    <div key="event-notice" className="cl-row" data-row="event-notice" onClick={() => nav('/event/notices')}>
+      <div className="ev-sq bell" style={{ width: 54, height: 54, borderRadius: 16 }}><Ic n="bell" s={24} /></div>
+      <div className="cl-row-main">
+        <div className="cl-row-top">
+          <span className="cl-row-title ellipsis">活动提醒</span>
+          <span className="small" style={{ marginLeft: 'auto', flexShrink: 0 }}>{timeText(notice.last.createdAt)}</span>
+        </div>
+        <div className="cl-row-sub">
+          <span className="ellipsis">{notice.last.body || notice.last.title}</span>
+          {notice.unread > 0 && <span className="cs-badge">{notice.unread > 99 ? '99+' : notice.unread}</span>}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -218,8 +241,10 @@ export function ChatListPage() {
             </div>
           </div>
         );
-      })}
-      {entries.length === 0 && <div className="empty">还没有聊天。互相喜欢以后，对方会出现在这里。</div>}
+      // 「活动提醒」那一行插在它该在的位置（比它旧的第一个会话前面；都比它新就放最后）
+      }).flatMap((row, i) => (i === noticePos ? [noticeRow, row] : [row]))}
+      {noticePos === entries.length && noticeRow}
+      {entries.length === 0 && !notice?.last && <div className="empty">还没有聊天。互相喜欢以后，对方会出现在这里。</div>}
 
       {showSearch && (
         <ChatSearch

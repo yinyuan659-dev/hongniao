@@ -102,10 +102,58 @@ struct MessagesView: View {
     @State private var showScan = false
     /// 顶上三个数字：喜欢我的 / 我喜欢的 / 互相喜欢
     @State private var likeSum: MatchSummary?
+    /// 活动提醒（样稿 design/15-event.html 第 5 组）：没看的有几条、最新一条。一条都没收到过（last 是空的）就没有那一行
+    @State private var notice: EventNoticeSummary?
     @ObservedObject private var matchCenter = MatchCenter.shared
 
     private var entries: [ConversationItem] {
         convs.sorted { (parseIsoDate($0.lastMsgAt) ?? .distantPast) > (parseIsoDate($1.lastMsgAt) ?? .distantPast) }
+    }
+
+    /// 「活动提醒」那一行排在 list（已经从新到旧排好）的第几个前面：第一个比它旧的会话前面，都比它新就是 list.count（放最后）。
+    /// 一条提醒都没收到过返回 nil（没有这一行）
+    private func noticePos(in list: [ConversationItem]) -> Int? {
+        guard let at = notice?.last?.createdAt, !at.isEmpty else { return nil }
+        let time = parseIsoDate(at) ?? .distantPast
+        return list.firstIndex { (parseIsoDate($0.lastMsgAt) ?? .distantPast) < time } ?? list.count
+    }
+
+    /// 「活动提醒」那一行：橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
+    private var noticeRow: some View {
+        let last = notice?.last
+        let text = last?.body ?? ""
+        let preview = text.isEmpty ? (last?.title ?? "") : text
+        return Button {
+            pushRoute = .web("/event/notices")
+        } label: {
+            listRow(time: fmtTime(last?.createdAt), sub: preview, badge: notice?.unread ?? 0) {
+                EventNoticeAvatar(size: 54)
+            } title: {
+                Text("活动提醒").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 会话列表：群和单聊混在一起按最后一条消息的时间排，「活动提醒」那一行按最新一条提醒的时间插在中间
+    @ViewBuilder
+    private var listRows: some View {
+        let list = entries
+        let pos = noticePos(in: list)
+        ForEach(Array(list.enumerated()), id: \.element.id) { pair in
+            if pair.offset == pos { noticeRow }
+            if let g = pair.element.group {
+                groupRow(pair.element, g)
+            } else {
+                convRow(pair.element)
+            }
+        }
+        if pos == list.count { noticeRow }
+        if list.isEmpty && pos == nil {
+            Text("还没有聊天。\n互相喜欢以后，对方会出现在这里。").font(.subheadline).foregroundStyle(Theme.textSub)
+                .multilineTextAlignment(.center).lineSpacing(8)
+                .padding(.vertical, 60)
+        }
     }
 
     var body: some View {
@@ -118,19 +166,8 @@ struct MessagesView: View {
                         LazyVStack(spacing: 0) {
                             // 喜欢我的 / 我喜欢的 / 互相喜欢：点开是喜欢列表（网页）
                             LikeEntriesView(sum: likeSum)
-                            // 群和单聊混在一个列表里，按最后一条消息的时间排
-                            ForEach(entries) { c in
-                                if let g = c.group {
-                                    groupRow(c, g)
-                                } else {
-                                    convRow(c)
-                                }
-                            }
-                            if entries.isEmpty {
-                                Text("还没有聊天。\n互相喜欢以后，对方会出现在这里。").font(.subheadline).foregroundStyle(Theme.textSub)
-                                    .multilineTextAlignment(.center).lineSpacing(8)
-                                    .padding(.vertical, 60)
-                            }
+                            // 群、单聊、「活动提醒」那一行混在一个列表里（拆出去写：整块放在这里 Swift 类型检查容易超时）
+                            listRows
                         }
                     }
                 }
@@ -138,8 +175,8 @@ struct MessagesView: View {
                 .withRoutes()
                 .routePush($pushRoute)
                 .scanFlow(isPresented: $showScan)
-                // 从喜欢列表（网页）回来：数字和列表重新取
-                .onAppear { Task { await loadConvs() } }
+                // 从喜欢列表、提醒列表（网页）回来：数字和列表重新取
+                .onAppear { Task { await loadConvs(); await loadNotice() } }
             }
             if showSearch {
                 ChatSearchView(
@@ -168,11 +205,14 @@ struct MessagesView: View {
         }
         .task {
             await loadConvs()
+            await loadNotice()
             WsClient.shared.connect()
             removeListener = WsClient.shared.addListener { frame in
                 let op = frame["op"] as? String
                 // ws_reopen：断线后重新连上（不是服务器的帧，见 WsClient），断线那段时间的变化没收到，补拉一次
                 if op == "msg" || op == "conv_cleared" || op == "conv_refresh" || op == "ws_reopen" { Task { await loadConvs() } }
+                // 来了一条活动提醒；提醒看过了（服务器会推 conv_refresh）；断线重连：「活动提醒」那一行重新取
+                if isEventNotice(frame) || op == "conv_refresh" || op == "ws_reopen" { Task { await loadNotice() } }
                 // 群有变化（改名、有人进出、解散…）：推送里带着最新的群信息，这一行马上改；后面跟着的 conv_refresh 再把预览、未读对齐
                 if op == "group", let ev = groupEventOf(frame) {
                     let myId = state.user?.id ?? ""
@@ -348,6 +388,11 @@ struct MessagesView: View {
     private func loadConvs() async {
         convs = (try? await Api.request("/im/conversations")) ?? convs
         if let s: MatchSummary = try? await Api.request("/match/summary") { likeSum = s }
+    }
+
+    /// 「活动提醒」那一行：没看的有几条、最新一条
+    private func loadNotice() async {
+        if let n: EventNoticeSummary = try? await Api.request("/event/notices/summary") { notice = n }
     }
 }
 
@@ -617,12 +662,27 @@ struct ChatRoomView: View {
         return id.isEmpty || id == "0" ? nil : id
     }
 
+    /// 活动群对应的活动 id（不是活动群、或者还没取到群资料时是 nil）
+    private var pinnedEventId: String? {
+        guard isGroup, let g, g.kind == "event" else { return nil }
+        let id = (g.refId ?? "").filter { $0.isNumber }
+        return id.isEmpty || id == "0" ? nil : id
+    }
+
+    /// 群里有几行「发起人把时间 / 集合地点改成了…」的灰字：多了一行，顶上的活动卡就重新取一次
+    private var eventNoteCount: Int {
+        messages.filter { isEventChangeNote(type: $0.type, content: $0.content) }.count
+    }
+
     private var mainColumn: some View {
         VStack(spacing: 0) {
             // 线路群顶上钉着这条线路，点了看线路详情（网页；?from=group 让那一页的「进入群聊」直接退回这里，不再叠一层聊天页）。
-            // 活动群的卡片第 3 步做活动时加在这里
             if let tripId = pinnedTripId {
                 TripPinCard(tripId: tripId, reloadKey: g?.state ?? "") { pushRoute = .web("/trip/\(tripId)?from=group") }
+            }
+            // 活动群顶上钉着这个活动（时间、集合地点、费用），点了看活动详情
+            if let eventId = pinnedEventId {
+                EventPinCard(eventId: eventId, reloadKey: "\(g?.state ?? "")|\(eventNoteCount)") { pushRoute = .web("/event/\(eventId)?from=group") }
             }
             pinBarView
             // 顶上一条提示：哪天配上的 + 防骗提醒。和领队的聊天不显示；还没问到对方是不是领队时先不显示，免得闪一下又消失

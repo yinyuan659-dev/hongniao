@@ -59,6 +59,14 @@ type GroupRow = {
 };
 type MemberRow = { groupId: bigint; userId: bigint; role: string; status: number; lastReadMsgId: bigint; muted: boolean; hidden: boolean; joinedAt: Date; leftAt: Date | null };
 
+/**
+ * 群有变化时的回调（见 GroupService.onChange）。
+ *   what：join 有人进群 | leave 有人退出 | kick 有人被移出 | dissolved 群解散了
+ *   by（只有 dissolved 带）：owner 群主在群资料里点的 | expire 到期 | cancel 线路下架 / 活动取消（那个模块自己调的）
+ */
+export type GroupChange = { groupId: bigint; kind: string; refId: bigint; what: 'join' | 'leave' | 'kick' | 'dissolved'; userId?: bigint; by?: 'owner' | 'expire' | 'cancel' };
+export type GroupListener = (c: GroupChange) => void | Promise<void>;
+
 export function groupStateOf(group: { status: number }, member?: { status: number } | null): GroupState {
   if (member && member.status === 1) return 'left';
   if (member && member.status >= 2) return 'kicked';
@@ -80,6 +88,11 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
    * 另外有人碰到一个已经过期但还没解散的群时（access），当场解散，算是兜底。
    */
   private readonly timers = new Map<string, NodeJS.Timeout>();
+  /**
+   * 群里的人变了（有人进来、退出、被移出）或者群解散了，告诉登记过的模块（现在只有相亲活动：报名人数要跟着变、
+   * 发起人在群资料里把群解散了等于取消活动）。用登记回调而不是直接引用那个模块，免得绕圈引用。
+   */
+  private readonly listeners: GroupListener[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -137,6 +150,38 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ---------- 给别的模块用（线路、活动、后台） ----------
+
+  /** 登记一个回调：群里的人变了、群解散了的时候叫一声（相亲活动模块在启动时登记） */
+  onChange(fn: GroupListener) {
+    this.listeners.push(fn);
+  }
+
+  private emit(group: { id: bigint; kind: string; refId: bigint }, what: GroupChange['what'], extra: { userId?: bigint; by?: GroupChange['by'] } = {}) {
+    for (const fn of this.listeners) {
+      // 回调出错不能影响进群 / 退群本身
+      void Promise.resolve()
+        .then(() => fn({ groupId: group.id, kind: group.kind, refId: group.refId, what, ...extra }))
+        .catch((e) => this.logger.warn(`群变化回调出错 ${group.id} ${what}: ${e}`));
+    }
+  }
+
+  /** 在群里写一行灰色小字（活动改了时间 / 地点时用）。群不是正常状态就不写 */
+  async systemNote(groupId: bigint, k: string, text: string) {
+    const group = await this.prisma.chatGroup.findUnique({ where: { id: groupId } });
+    if (!group || group.status !== 0) return { ok: false };
+    await this.sysMessage(group, group.ownerId, k, text.slice(0, 200));
+    return { ok: true };
+  }
+
+  /** 改群的人数上限（活动改了名额时用）：只改数、推一下最新的群信息 */
+  async systemSetLimit(groupId: bigint, limit: number) {
+    const group = await this.mustGroup(groupId);
+    const n = Math.min(Math.max(Math.floor(limit) || 2, 2), 500);
+    if (n === group.memberLimit) return { ok: true };
+    await this.prisma.chatGroup.update({ where: { id: groupId }, data: { memberLimit: n } });
+    if (group.status === 0) await this.push(await this.activeIds(groupId), 'info', groupId);
+    return { ok: true };
+  }
 
   /** 系统建群：线路审核通过 / 活动发布时调用。群主自动进群 */
   async createSystemGroup(opts: {
@@ -198,6 +243,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
     }
     await this.sysMessage(group, userId, 'join', `${user.nickname} 加入了群聊`);
     await this.push(await this.activeIds(groupId), 'join', groupId, { userId: userId.toString(), nickname: user.nickname });
+    this.emit(group, 'join', { userId });
     return this.view(userId, groupId);
   }
 
@@ -205,7 +251,9 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
   async systemDissolve(groupId: bigint, why: 'expire' | 'cancel') {
     const group = await this.prisma.chatGroup.findUnique({ where: { id: groupId } });
     if (!group || group.status !== 0) return { ok: true };
-    return this.doDissolve(group, group.ownerId, why === 'expire' ? '群聊已到期，自动解散' : '活动已取消，群聊已解散');
+    // 线路群和活动群各说各的（2026-11-29 用户定的：线路群不该写「活动已取消」）
+    const text = why === 'expire' ? '群聊已到期，自动解散' : group.kind === 'trip' ? '线路已下架，群聊已解散' : '活动已取消，群聊已解散';
+    return this.doDissolve(group, group.ownerId, text, why);
   }
 
   /** 群里现在的成员 id（只算在群里的） */
@@ -274,6 +322,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
     if (group.status === 0) await this.sysMessage(group, userId, 'leave', `${user?.nickname ?? ''} 退出了群聊`);
     await this.prisma.groupMember.update({ where: { groupId_userId: { groupId, userId } }, data: { status: 1, leftAt: new Date() } });
     await this.push([...(await this.activeIds(groupId)), userId], 'leave', groupId, { userId: userId.toString(), nickname: user?.nickname ?? '' });
+    this.emit(group, 'leave', { userId });
     return { ok: true };
   }
 
@@ -290,7 +339,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
     const { group, member } = await this.access(ownerId, groupId, false);
     if (member.role !== 'owner') throw new ForbiddenException('只有群主可以解散群聊');
     if (group.status !== 0) return { ok: true };
-    return this.doDissolve(group, ownerId, '群主解散了群聊');
+    return this.doDissolve(group, ownerId, '群主解散了群聊', 'owner');
   }
 
   /** 群主改群名 / 写公告（只传要改的那项） */
@@ -538,7 +587,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
 
   // ---------- 内部 ----------
 
-  private async doDissolve(group: GroupRow, actorId: bigint, text: string) {
+  private async doDissolve(group: GroupRow, actorId: bigint, text: string, by: 'owner' | 'expire' | 'cancel') {
     // 先把状态从「正常」改成「已解散」，改到了才算是我解散的：定时器和兜底同时碰到、或者以后有多个节点，也只会解散一次、只出一行小字
     const claimed = await this.prisma.chatGroup.updateMany({ where: { id: group.id, status: 0 }, data: { status: 1, closedAt: new Date() } });
     this.arm(group.id, null);
@@ -546,6 +595,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
     const members = await this.activeIds(group.id);
     await this.sysMessage(group, actorId, 'dissolve', text);
     await this.push(members, 'dissolved', group.id);
+    this.emit(group, 'dissolved', { by });
     return { ok: true };
   }
 
@@ -559,6 +609,7 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
     if (group.status === 0) await this.sysMessage(group, operatorId ?? group.ownerId, 'kick', how === 2 ? `${name} 被群主移出了群聊` : `${name} 被平台移出了群聊`);
     await this.prisma.groupMember.update({ where: { groupId_userId: { groupId: group.id, userId: targetId } }, data: { status: how, leftAt: new Date() } });
     await this.push([...(await this.activeIds(group.id)), targetId], 'kick', group.id, { userId: targetId.toString(), nickname: name });
+    this.emit(group, 'kick', { userId: targetId });
     return { ok: true };
   }
 

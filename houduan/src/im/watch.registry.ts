@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { WebSocket } from 'ws';
 
 /**
- * 谁正停在某一类页面上（现在只有 trip：旅行首页、排行榜、领队页、线路详情）。
+ * 谁正停在某一类页面上（trip：旅行首页、排行榜、领队页、线路详情；event：相亲活动的列表、详情）。
  *
  * 用户要求数据更新全部走 WebSocket、不轮询。但像「排行榜上某位领队的约单数变了」这种事，不值得每次都推给所有在线的人，
  * 所以页面打开时客户端发 { op: 'watch', topic: 'trip', on: true }，离开时发 on: false，服务器只推给登记着的人。
@@ -15,7 +15,8 @@ export class WatchRegistry {
   /** topic -> userId -> 这个人有几条连接登记着 */
   private readonly topics = new Map<string, Map<string, number>>();
 
-  static readonly TOPICS = new Set(['trip']);
+  /** trip：旅行首页、排行榜、领队页、线路详情；event：大厅的「相亲活动」、活动详情 */
+  static readonly TOPICS = new Set(['trip', 'event']);
 
   set(ws: WebSocket, userId: bigint, topic: string, on: boolean) {
     if (!WatchRegistry.TOPICS.has(topic)) return;

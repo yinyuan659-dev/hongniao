@@ -2,6 +2,7 @@ package com.wh.hongniang
 
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.PathParser
+import com.wh.hongniang.ui.screen.IC_BELL
 import com.wh.hongniang.ui.screen.IC_CAR
 import com.wh.hongniang.ui.screen.IC_CHEVRON
 import com.wh.hongniang.ui.screen.IC_LEAF
@@ -53,5 +54,6 @@ class GroupIconPathTest {
         check("活动（叶子）", IC_LEAF)
         check("测试（人）", IC_USERS)
         check("箭头", IC_CHEVRON)
+        check("活动提醒（铃铛）", IC_BELL)
     }
 }

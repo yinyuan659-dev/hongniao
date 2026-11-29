@@ -205,7 +205,8 @@ private struct HallWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "peiwan")
         // 桥版本标记：H5 据此判断 viewMedia 等新桥是否可用（老版本 App 没有这个标记就走网页灯箱）
         // __hnHallH5：这一版认识 openH5（另开一页内嵌网页），网页据此决定真人认证是交给 App 另开一页、还是在网页里跳
-        config.userContentController.addUserScript(WKUserScript(source: "window.__peiwanBridgeV2=true;window.__hnHallH5=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // __hnMap：这一版认识 openMap（相亲活动的「看地图」→ 苹果地图）；没有这个标记的老版本，网页自己去开高德的网页
+        config.userContentController.addUserScript(WKUserScript(source: "window.__peiwanBridgeV2=true;window.__hnHallH5=true;window.__hnMap=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // H5 console / JS 报错转原生日志（[Game] hall: [H5 ...]）
         config.userContentController.addUserScript(GameLog.consoleForwardScript)
         let web = WKWebView(frame: .zero, configuration: config)
@@ -267,6 +268,9 @@ private struct HallWebView: UIViewRepresentable {
                 }
                 let onOpenH5 = onOpenH5
                 DispatchQueue.main.async { onOpenH5(route) }
+            case "openMap":
+                // 相亲活动的「看地图」：开苹果自带的地图（见 GroupViews.swift 的 handleOpenMapMessage）
+                handleOpenMapMessage(body)
             case "openWeb":
                 // 只开我们自己的网页（Api.isOwnWebUrl），别的地址不开
                 guard let raw = body["url"] as? String,

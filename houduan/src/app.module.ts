@@ -23,6 +23,7 @@ import { HnModule } from './hn/hn.module';
 import { MatchModule } from './match/match.module';
 import { KycModule } from './kyc/kyc.module';
 import { TripModule } from './trip/trip.module';
+import { EventModule } from './event/event.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { TripModule } from './trip/trip.module';
     MatchModule,
     KycModule,
     TripModule,
+    EventModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
 })

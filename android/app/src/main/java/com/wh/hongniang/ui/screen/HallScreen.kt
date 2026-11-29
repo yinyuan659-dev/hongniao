@@ -207,6 +207,13 @@ private class HallJsBridge(
         main.post { onNav(hnH5(route)) }
     }
 
+    /** 「看地图」（相亲活动的集合地点）：开高德地图 App，没装就用系统浏览器开高德的网页。见 [openMapApp] */
+    @android.webkit.JavascriptInterface
+    fun openMap(lat: String, lng: String, name: String) {
+        GameLog.d("bridge.openMap $lat,$lng")
+        main.post { if (!openMapApp(ctx, lat, lng, name)) GameLog.w("bridge.openMap rejected or failed") }
+    }
+
     /**
      * 全屏打开一个网页（活动页、小游戏）：用独立的原生 WebView，不影响大厅页；orientation=landscape 时该页旋转为横屏。
      * 只开我们自己的网页（[Api.isOwnWebUrl]），别的地址不开。

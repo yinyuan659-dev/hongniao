@@ -20,6 +20,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'ios', 'Hongniang', 'Hongniang')
 FIXTURE = os.path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'group_fixture.json')
+EVENT_FIXTURE = os.path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'event_fixture.json')
 FILES = ['ChatViews.swift', 'GroupViews.swift', 'WsClient.swift', 'MsgActions.swift', 'ChatSearchViews.swift']
 
 PROP = re.compile(r'^\s*(?:private\s+)?(?:var|let)\s+(\w+)\s*:\s*([\w\[\]\.]+)(\?)?\s*(=.*)?$')
@@ -112,6 +113,26 @@ def main():
     cases.append(('pins', fx['pins'], '[PinItem]'))
     cases.append(('search', fx['search'], 'SearchResp'))
     cases.append(('mute', fx['mute'], 'GroupOkResp'))
+    # 相亲活动在原生这边读的两样（2026-11-30 加）：活动群顶上的活动卡、消息页「活动提醒」那一行。
+    # 样本是 deploy/event_app_fixture.py 取的 event_fixture.json；还没取过就跳过（不算错）
+    if os.path.exists(EVENT_FIXTURE):
+        ev = json.load(io.open(EVENT_FIXTURE, encoding='utf-8'))
+        lost = [n for n in ('EventPinInfo', 'EventPinFee', 'EventNoticeSummary', 'EventNoticeLast') if n not in S]
+        if lost:
+            print('Swift 源码里没找到这些结构：%s' % '、'.join(lost))
+            sys.exit(1)
+        cases.append(('event.detailJoined', ev['detailJoined'], 'EventPinInfo'))
+        cases.append(('event.detailOwner', ev['detailOwner'], 'EventPinInfo'))
+        cases.append(('event.summary', ev['summary'], 'EventNoticeSummary'))
+        cases.append(('event.summaryNone', ev['summaryNone'], 'EventNoticeSummary'))
+        # 可空的字段名字写错了不会报解析失败，只会一直是 nil：Swift 里写的每个字段，服务器都得真的给了
+        for name, sample in (('EventPinInfo', ev['detailJoined']), ('EventPinFee', ev['detailJoined']['fee']), ('EventNoticeSummary', ev['summary']), ('EventNoticeLast', ev['summary']['last'])):
+            extra = sorted(set(p[0] for p in S[name]) - set(sample.keys()))
+            if extra:
+                errors.append('%s：Swift 里写了、服务器没给的字段（名字写错了？）：%s' % (name, '、'.join(extra)))
+            print(('  ✓ ' if not extra else '  ✗ ') + '%s 里写的字段服务器都给了' % name)
+    else:
+        print('  （没有 event_fixture.json，相亲活动那几个结构没查；先跑 deploy/event_app_fixture.py）')
     for path, value, typ in cases:
         before = len(errors)
         check(value, typ, False, path)

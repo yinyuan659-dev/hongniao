@@ -360,7 +360,8 @@ private struct HnWebView: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(context.coordinator, name: "peiwan")
         // 标记：网页据此知道这是 AI 红娘的内嵌网页容器，可以用 hn 这组动作（大厅的容器没有这个标记）
-        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // __hnMap：这一版认识 openMap（相亲活动的「看地图」→ 苹果地图）。从群聊页的活动卡、消息页的活动提醒进的活动详情就是开在这种容器里
+        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;window.__hnMap=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addUserScript(GameLog.consoleForwardScript)
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -459,6 +460,9 @@ private struct HnWebView: UIViewRepresentable {
                 DispatchQueue.main.async {
                     onOpenChat(ChatTarget(convId: convId, convType: convType, targetId: targetId, title: title))
                 }
+            case "openMap":
+                // 相亲活动的「看地图」：开苹果自带的地图（见 GroupViews.swift 的 handleOpenMapMessage）
+                handleOpenMapMessage(body)
             default:
                 return
             }

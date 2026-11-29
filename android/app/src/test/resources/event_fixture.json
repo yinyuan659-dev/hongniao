@@ -1,0 +1,190 @@
+{
+ "note": "相亲活动：服务器的原样返回（deploy/event_app_fixture.py 取的，2026-11-30 00:33）。女测试号是报名的人，男测试号是发起人。",
+ "summaryNone": {
+  "unread": 0,
+  "last": null
+ },
+ "noticeFrame": {
+  "op": "notify",
+  "event": "event",
+  "data": {
+   "title": "新活动",
+   "body": "测试·小周 发起了徒步：【自测】布达拉宫广场散步 0033 · 周一 11 月 30 日 03:33",
+   "refId": "30"
+  }
+ },
+ "summary": {
+  "unread": 1,
+  "last": {
+   "title": "新活动",
+   "body": "测试·小周 发起了徒步：【自测】布达拉宫广场散步 0033 · 周一 11 月 30 日 03:33",
+   "createdAt": "2026-11-29T16:33:07.888Z"
+  }
+ },
+ "detailJoined": {
+  "id": "30",
+  "kind": "hike",
+  "kindName": "徒步",
+  "title": "【自测】布达拉宫广场散步 0033",
+  "startAt": "2026-11-29T19:33:00.000Z",
+  "place": "布达拉宫广场",
+  "district": "城关区",
+  "cityName": "拉萨",
+  "km": 0.1,
+  "host": {
+   "id": "4",
+   "nickname": "测试·小周",
+   "avatar": "/res/hongniang/image/2026-11-23/29cf3bae-08ee-41e6-9226-59a67fd0d9d1.jpeg",
+   "gender": 1
+  },
+  "fee": {
+   "type": 2,
+   "amount": 50,
+   "to": 2,
+   "text": "发起人给每位女生 50 元"
+  },
+  "male": {
+   "n": 1,
+   "quota": 2
+  },
+  "female": {
+   "n": 1,
+   "quota": 2
+  },
+  "state": "open",
+  "btn": "joined",
+  "group": {
+   "id": "83",
+   "conversationId": "88",
+   "name": "【自测】布达拉宫广场散步 0033",
+   "status": 0,
+   "expireAt": "2026-12-02T19:33:00.000Z"
+  },
+  "note": "慢慢走，不赶路",
+  "placeName": "布达拉宫广场",
+  "placeAddr": "北京东路167号",
+  "locFrom": "map",
+  "map": {
+   "lat": 29.651264,
+   "lng": 91.118222,
+   "name": "布达拉宫广场"
+  },
+  "hostReal": true,
+  "people": [
+   {
+    "id": "4",
+    "avatar": "/res/hongniang/image/2026-11-23/29cf3bae-08ee-41e6-9226-59a67fd0d9d1.jpeg",
+    "gender": 1,
+    "host": true
+   },
+   {
+    "id": "3",
+    "avatar": "/res/hongniang/image/2026-11-22/64ac410b-0b51-47ff-89fb-4143f88e2ab1.jpeg",
+    "gender": 2,
+    "host": false
+   }
+  ],
+  "canEdit": false,
+  "offReason": ""
+ },
+ "detailOwner": {
+  "id": "30",
+  "kind": "hike",
+  "kindName": "徒步",
+  "title": "【自测】布达拉宫广场散步 0033",
+  "startAt": "2026-11-29T19:33:00.000Z",
+  "place": "布达拉宫广场",
+  "district": "城关区",
+  "cityName": "拉萨",
+  "km": 2.5,
+  "host": {
+   "id": "4",
+   "nickname": "测试·小周",
+   "avatar": "/res/hongniang/image/2026-11-23/29cf3bae-08ee-41e6-9226-59a67fd0d9d1.jpeg",
+   "gender": 1
+  },
+  "fee": {
+   "type": 2,
+   "amount": 50,
+   "to": 2,
+   "text": "发起人给每位女生 50 元"
+  },
+  "male": {
+   "n": 1,
+   "quota": 2
+  },
+  "female": {
+   "n": 1,
+   "quota": 2
+  },
+  "state": "open",
+  "btn": "owner",
+  "group": {
+   "id": "83",
+   "conversationId": "88",
+   "name": "【自测】布达拉宫广场散步 0033",
+   "status": 0,
+   "expireAt": "2026-12-02T19:33:00.000Z"
+  },
+  "note": "慢慢走，不赶路",
+  "placeName": "布达拉宫广场",
+  "placeAddr": "北京东路167号",
+  "locFrom": "map",
+  "map": {
+   "lat": 29.651264,
+   "lng": 91.118222,
+   "name": "布达拉宫广场"
+  },
+  "hostReal": true,
+  "people": [
+   {
+    "id": "4",
+    "avatar": "/res/hongniang/image/2026-11-23/29cf3bae-08ee-41e6-9226-59a67fd0d9d1.jpeg",
+    "gender": 1,
+    "host": true
+   },
+   {
+    "id": "3",
+    "avatar": "/res/hongniang/image/2026-11-22/64ac410b-0b51-47ff-89fb-4143f88e2ab1.jpeg",
+    "gender": 2,
+    "host": false
+   }
+  ],
+  "canEdit": true,
+  "offReason": ""
+ },
+ "sysTime": {
+  "op": "msg",
+  "data": {
+   "id": "402",
+   "conversationId": "88",
+   "convType": 2,
+   "groupId": "83",
+   "groupName": "【自测】布达拉宫广场散步 0033",
+   "senderId": "4",
+   "senderNickname": "",
+   "senderAvatar": "",
+   "receiverId": null,
+   "type": "sys",
+   "content": "{\"k\":\"event_time\",\"text\":\"发起人把时间改成了 周一 11 月 30 日 04:33\"}",
+   "createdAt": "2026-11-29T16:33:09.424Z"
+  }
+ },
+ "sysJoin": {
+  "op": "msg",
+  "data": {
+   "id": "401",
+   "conversationId": "88",
+   "convType": 2,
+   "groupId": "83",
+   "groupName": "【自测】布达拉宫广场散步 0033",
+   "senderId": "3",
+   "senderNickname": "",
+   "senderAvatar": "",
+   "receiverId": null,
+   "type": "sys",
+   "content": "{\"k\":\"join\",\"text\":\"测试·小林 加入了群聊\"}",
+   "createdAt": "2026-11-29T16:33:08.952Z"
+  }
+ }
+}

@@ -36,8 +36,8 @@ struct MainTabView: View {
             await refreshUnread()
             _ = WsClient.shared.addListener { frame in
                 let op = frame["op"] as? String
-                // conv_refresh：消息列表有变化（群的免打扰开关、进群退群…）；ws_reopen：断线后重新连上，补拉一次
-                if op == "msg" || op == "conv_refresh" || op == "ws_reopen" {
+                // conv_refresh：消息列表有变化（群的免打扰开关、进群退群、活动提醒看过了…）；ws_reopen：断线后重新连上，补拉一次；再就是来了一条活动提醒
+                if op == "msg" || op == "conv_refresh" || op == "ws_reopen" || isEventNotice(frame) {
                     Task { await refreshUnread() }
                 }
             }
@@ -60,12 +60,16 @@ struct MainTabView: View {
         }
     }
 
-    /// 「消息」上的数字 = 没读的消息 + 新喜欢我的人
+    /// 「消息」上的数字 = 没读的消息 + 新喜欢我的人 + 没看的活动提醒
     private func refreshUnread() async {
         let convs: [ConversationItem] = (try? await Api.request("/im/conversations")) ?? []
         let sum: MatchSummary? = try? await Api.request("/match/summary")
-        // 开了免打扰的群不算
-        unreadTotal = convs.reduce(0) { $0 + ($1.muted == true ? 0 : ($1.unread ?? 0)) } + (sum?.likedMeNew ?? 0)
+        let notice: EventNoticeSummary? = try? await Api.request("/event/notices/summary")
+        // 开了免打扰的群不算。分开几步写：一长串加在一起 Swift 的类型检查容易超时
+        let msgs = convs.reduce(0) { $0 + ($1.muted == true ? 0 : ($1.unread ?? 0)) }
+        let likes = sum?.likedMeNew ?? 0
+        let notices = notice?.unread ?? 0
+        unreadTotal = msgs + likes + notices
     }
 
     private var bottomBar: some View {

@@ -1,0 +1,103 @@
+/* 同城相亲活动（第 3 步）的页面样式。样稿 design/15-event.html，颜色和圆角沿用 hn.css、trip.css 那一套。 */
+
+/* 大厅顶上那一行最右边：城市 + 小铃铛（只在「相亲活动」tab 上有） */
+/* （里面不用 span：trip.css 的 .tp-tt span 是给两个 tab 定的样子，会套到这里面的 span 上） */
+.ev-city { margin-left: auto; font-size: 13px; display: flex; align-items: center; gap: 12px; color: var(--hn-ink2); padding-bottom: 5px; }
+.ev-city b { font-weight: 400; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-bell { position: relative; display: inline-flex; color: var(--hn-ink); cursor: pointer; padding: 3px; }
+.ev-bell em { position: absolute; right: 0; top: 0; width: 9px; height: 9px; border-radius: 5px; background: var(--hn-rose); border: 1.5px solid #fbf7f5; }
+
+/* 三个小标签：附近的 / 我参加的 / 我发起的 */
+.ev-sub { display: flex; gap: 8px; padding: 6px 16px 10px; }
+.ev-sub span { font-size: 13px; padding: 5px 14px; border-radius: 15px; background: #fff; color: var(--hn-ink2); box-shadow: 0 2px 8px rgba(43, 28, 34, 0.05); cursor: pointer; white-space: nowrap; }
+.ev-sub span.on { background: var(--hn-grad); color: #fff; font-weight: 700; box-shadow: 0 4px 10px rgba(255, 61, 99, 0.28); }
+
+/* 不知道我在哪时顶上那一行提示 */
+.ev-hint { margin: 0 16px 10px; background: #fff; border-radius: 14px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; color: #4b3d43; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 12px rgba(43, 28, 34, 0.05); }
+.ev-hint i { color: var(--hn-rose); }
+.ev-hint b { margin-left: auto; color: var(--hn-rose); white-space: nowrap; cursor: pointer; }
+
+/* 活动卡 */
+.ev-card { margin: 0 16px 11px; border-radius: 20px; background: #fff; padding: 13px 14px; box-shadow: 0 8px 22px rgba(43, 28, 34, 0.07); cursor: pointer; }
+.ev-card h4 { font-size: 15.5px; font-weight: 800; line-height: 1.4; margin: 8px 0 0; word-break: break-word; }
+.ev-card .r { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.ev-card .r.r0 { margin-top: 0; }
+.ev-card .t2 { font-size: 12.5px; color: var(--hn-ink2); }
+.ev-card .when { font-size: 12.5px; color: var(--hn-ink); font-weight: 600; white-space: nowrap; }
+.ev-card.dim h4, .ev-card.dim .t2, .ev-card.dim .when { color: var(--hn-ink3); font-weight: 600; }
+.ev-card.dim .ev-ty { background: #f1eeef; color: var(--hn-ink3); }
+.ev-ty { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; background: var(--hn-soft); color: var(--hn-rose); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.ev-km { font-size: 11px; color: var(--hn-ink3); white-space: nowrap; }
+.ev-fee { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; background: #f6f1f2; color: var(--hn-ink2); white-space: nowrap; flex-shrink: 0; }
+.ev-fee.give { background: #fff2d6; color: #b06a00; font-weight: 600; }
+.ev-bar { height: 6px; border-radius: 3px; background: #f1eeef; overflow: hidden; flex: 1; min-width: 20px; }
+.ev-bar i { display: block; height: 100%; background: var(--hn-grad); border-radius: 3px; }
+.ev-av { width: 26px; height: 26px; border-radius: 13px; border: 2px solid #fff; box-shadow: 0 3px 8px rgba(43, 28, 34, 0.12); flex-shrink: 0; background: #e9e1e3 center / cover; }
+
+/* 右下角「发起活动」：排在内容最后面；内容不满一屏时在屏幕最下面（.ev-hall 把上面的内容撑满），比一屏长时贴在屏幕底上跟着走 */
+.ev-hall { display: flex; flex-direction: column; }
+.ev-hall > :first-child { flex: 1 0 auto; }
+.ev-fabrow { position: sticky; bottom: 14px; display: flex; justify-content: flex-end; padding: 6px 16px 0; pointer-events: none; z-index: 20; }
+.ev-fab { pointer-events: auto; height: 46px; padding: 0 20px; border: none; border-radius: 23px; background: var(--hn-grad); color: #fff; font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 6px; box-shadow: 0 10px 22px rgba(255, 61, 99, 0.36); cursor: pointer; font-family: inherit; }
+
+/* 详情 */
+.ev-inf { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.55; color: #4b3d43; margin-top: 7px; word-break: break-word; }
+.ev-inf > i { color: var(--hn-ink2); margin-top: 3px; }
+.ev-inf .go { margin-left: auto; color: var(--hn-rose); font-weight: 600; white-space: nowrap; font-size: 12.5px; cursor: pointer; padding-left: 8px; }
+.ev-avs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ev-avs .hn-meav { width: 32px; height: 32px; border-radius: 16px; cursor: pointer; }
+.ev-avs .emp { width: 32px; height: 32px; border-radius: 16px; border: 1.5px dashed var(--hn-ink3); flex-shrink: 0; }
+.ev-who { font-size: 10px; color: #fff; background: var(--hn-rose); border-radius: 7px; padding: 0 5px; margin-left: 6px; font-weight: 700; line-height: 15px; display: inline-block; vertical-align: 1px; }
+
+/* 发起活动：AI 列出来的几个地点、认出来的那张卡 */
+.ev-pk { background: #fff; border-radius: 6px 20px 20px 20px; padding: 11px 13px 4px; box-shadow: 0 4px 16px rgba(43, 28, 34, 0.06); width: 262px; max-width: 72vw; }
+.ev-pk-h { font-size: 14px; line-height: 1.5; margin-bottom: 7px; }
+.ev-pk-r { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 12px; margin-bottom: 5px; background: #f8f4f5; cursor: pointer; }
+.ev-pk-r > i { color: var(--hn-ink2); }
+.ev-pk-r b { font-size: 13px; display: block; line-height: 1.35; word-break: break-word; }
+.ev-pk-r small { font-size: 11px; color: var(--hn-ink2); display: block; word-break: break-word; }
+.ev-pk-r.on { background: #fff5f6; box-shadow: inset 0 0 0 1.5px var(--hn-rose); }
+.ev-pk-r.on > i { color: var(--hn-rose); }
+.ev-pk-x { text-align: center; font-size: 12.5px; color: var(--hn-ink2); padding: 6px 0 8px; cursor: pointer; }
+.ev-pk-x.on { color: var(--hn-rose); font-weight: 700; }
+.ev-pv small { display: block; font-size: 11px; color: #12a25e; margin-top: 1px; }
+
+/* 表单 */
+.ev-chips { display: flex; gap: 8px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none; }
+.ev-chips::-webkit-scrollbar { display: none; }
+.ev-chips.wrap { flex-wrap: wrap; overflow: visible; }
+.ev-chips span { height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; font-size: 13px; display: inline-flex; align-items: center; color: var(--hn-ink2); box-shadow: 0 2px 8px rgba(43, 28, 34, 0.05); white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+.ev-chips span.on { background: var(--hn-grad); color: #fff; font-weight: 700; box-shadow: 0 5px 12px rgba(255, 61, 99, 0.28); }
+.ev-seg { display: flex; gap: 6px; padding: 4px; margin: 0 16px 9px; border-radius: 20px; background: #f4eff0; }
+.ev-seg span { flex: 1; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--hn-ink2); white-space: nowrap; cursor: pointer; }
+.ev-seg span.on { background: #fff; color: var(--hn-ink); font-weight: 700; box-shadow: 0 2px 8px rgba(43, 28, 34, 0.08); }
+.ev-warn { margin: 0 16px; background: #fff4d9; color: #9a5b00; border-radius: 14px; padding: 8px 13px; font-size: 12px; line-height: 1.55; }
+.ev-picked { display: block; font-size: 11px; color: #12a25e; margin-top: 1px; word-break: break-word; }
+.ev-picked.no { color: var(--hn-ink3); }
+/* （前面带上 .tp-fld > span，是为了盖过 trip.css 里给表单左边那个标签定的宽度和颜色） */
+.tp-fld > span.ev-go { margin-left: 8px; width: auto; color: var(--hn-rose); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+.ev-place { flex: 1; min-width: 0; padding: 7px 0; }
+.ev-place input { width: 100%; }
+
+/* 提醒设置 */
+.ev-kms { display: flex; gap: 8px; padding: 0 16px; }
+.ev-kms span { flex: 1; height: 44px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--hn-ink2); box-shadow: 0 2px 8px rgba(43, 28, 34, 0.05); border: 1.5px solid transparent; cursor: pointer; }
+.ev-kms span.on { border-color: var(--hn-rose); color: var(--hn-rose); font-weight: 700; background: #fff5f6; }
+
+/* 提醒列表 */
+.ev-nt { margin: 0 16px 9px; border-radius: 18px; background: #fff; padding: 12px 14px; box-shadow: 0 4px 16px rgba(43, 28, 34, 0.05); cursor: pointer; }
+.ev-nt .hdr { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--hn-ink2); }
+.ev-nt .hdr b { font-size: 11px; height: 19px; padding: 0 8px; border-radius: 10px; display: inline-flex; align-items: center; flex-shrink: 0; }
+.ev-nt .hdr b.new { background: var(--hn-soft); color: var(--hn-rose); }
+.ev-nt .hdr b.time, .ev-nt .hdr b.place { background: #fff4d9; color: #b54708; }
+.ev-nt .hdr b.cancel { background: #f1eeef; color: var(--hn-ink2); }
+.ev-nt .hdr b.off { background: #fee4e2; color: #d92d20; }
+.ev-nt .hdr span { margin-left: auto; color: var(--hn-ink3); font-size: 11px; white-space: nowrap; }
+.ev-nt h4 { font-size: 14.5px; font-weight: 700; line-height: 1.45; margin: 7px 0 0; word-break: break-word; }
+.ev-nt p { font-size: 12.5px; color: var(--hn-ink2); line-height: 1.55; margin: 3px 0 0; word-break: break-word; }
+.ev-nt.unread { box-shadow: 0 4px 16px rgba(43, 28, 34, 0.05), inset 3px 0 0 var(--hn-rose); }
+
+/* 消息页「活动提醒」那一行、群聊页顶上那张活动卡的方头像 */
+.ev-sq { border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+.ev-sq.bell { background: linear-gradient(135deg, #ff9f43 0%, #ff6b6b 100%); }
+.ev-sq.leaf { background: linear-gradient(165deg, #2f5d50 0%, #6fa07a 55%, #cfe3b4 100%); }

@@ -84,6 +84,31 @@ export function openNativeH5(route: string): boolean {
   return false;
 }
 
+/**
+ * 「看地图」（相亲活动的集合地点，样稿 design/15-event.html 第 2 组）：App 里交给原生——iOS 开苹果自带的地图，
+ * 安卓开高德（没装就开高德的网页）；浏览器里开高德的网页。App 里不装任何地图 SDK。
+ * lat / lng 是国内地图那一套坐标（GCJ-02，接口 /event/detail 的 map 给的就是这一套）。
+ * 大厅的网页容器、另开的那种内嵌网页容器都有这条桥；老版本 App 没有，会落到开网页那一步（在 App 里多半打不开，只是没反应）。
+ */
+export function openMap(lat: number, lng: number, name: string): void {
+  const w = window as any;
+  try {
+    // Android
+    if (w.PeiwanNative?.openMap) {
+      w.PeiwanNative.openMap(String(lat), String(lng), name);
+      return;
+    }
+    // iOS：认识 openMap 的版本会注入 __hnMap
+    if (w.__hnMap && w.webkit?.messageHandlers?.peiwan) {
+      w.webkit.messageHandlers.peiwan.postMessage({ type: 'openMap', lat, lng, name });
+      return;
+    }
+  } catch {
+    /* 落到开网页 */
+  }
+  window.open(`https://uri.amap.com/marker?position=${lng},${lat}&name=${encodeURIComponent(name)}&coordinate=gaode&src=yixianqian`, '_blank');
+}
+
 /** 是否运行在 App 原生 WebView 里（任一桥存在） */
 export function inNativeApp(): boolean {
   const w = window as any;

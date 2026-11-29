@@ -299,7 +299,7 @@ fun HnWebScreen(
         }
         camRequest = null
     }
-    val bridge = remember { HnJsBridge(onBack, onNav, onOpenChat, onSession) }
+    val bridge = remember { HnJsBridge(ctx.applicationContext, onBack, onNav, onOpenChat, onSession) }
     // 网页里选文件（领队发布线路时选带队视频）
     val fileChooser = rememberWebFileChooser()
     // 系统返回键：网页里有上一页先后退，没有就关掉
@@ -395,6 +395,7 @@ fun NewDeviceDialog(onRemove: () -> Unit) {
 
 /** AI 红娘网页 → 原生 的 JS 桥（网页端见 web/src/bridge.ts 的 hnNative / openNativeChat） */
 private class HnJsBridge(
+    private val ctx: android.content.Context,
     private val onBack: () -> Unit,
     private val onNav: (String) -> Unit,
     private val onOpenChat: (String, String, String) -> Unit,
@@ -457,5 +458,12 @@ private class HnJsBridge(
                 if (conv.isNotEmpty() && group.isNotEmpty()) main.post { onNav(groupChatRoute(conv, group, title.take(60))) }
             }
         }
+    }
+
+    /** 「看地图」（从群聊页的活动卡、消息页的活动提醒进的活动详情也是这种网页容器）：见 [openMapApp] */
+    @android.webkit.JavascriptInterface
+    fun openMap(lat: String, lng: String, name: String) {
+        GameLog.d("bridge.openMap $lat,$lng")
+        main.post { if (!openMapApp(ctx, lat, lng, name)) GameLog.w("bridge.openMap rejected or failed") }
     }
 }

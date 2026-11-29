@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectionRegistry } from '../im/connection.registry';
 
-/** 分类通知：落库 + 在线实时推送（WS 帧 op=notify） */
+/**
+ * 分类通知：落库 + 在线实时推送（WS 帧 op=notify）。
+ * 这里管的是 comment / task 两类。相亲活动的提醒（kind = event）也存在同一张表里、也是 op=notify（event: 'event'），
+ * 但发、取、算未读都在 event.service.ts 里（要带上活动现在的样子）；unreadCounts 会把 event 的未读数一起带出来。
+ */
 @Injectable()
 export class NotifyService {
   constructor(

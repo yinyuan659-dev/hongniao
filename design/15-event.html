@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一线牵 · 第 3 步：同城相亲活动 细样稿</title>
+<!--
+  给用户确认用的样稿，不是产品代码。人是 AI 生成的假人，活动、地点、数字都是示意。
+  双击用浏览器打开就能看。网址后面加 ?only=a / b / c / d / e / f / g 只显示其中一组（截图用）。
+  观感沿用 11-hall-travel.html（规划图）、12-group.html（群聊）、13-travel.html（领队旅行）。这一份是规划图里「相亲活动」那一块的细样稿。
+
+  用户定过的（AI进度文档.md §8.10、§8.24）：
+    大厅顶上两个 tab，「相亲活动」直接是同城的活动列表；参与 = 进这个活动的群（群聊第 1 步已经做好）；
+    只推送给异性，同性在列表里也能看到、能报名；先发后审，靠举报下架；
+    发起活动默认和 AI 聊着发，表单做兜底，AI 的费用从发起人自己的牵豆里扣；数据更新全部走 WebSocket。
+  2026-11-29 定的：
+    集合地点在服务器上统一用高德查成坐标；看地图时 iOS 用苹果地图、安卓用高德；
+    真人认证跟着后台「必须先认证」开关走；一到开始时间就从「附近的」里下掉、不能再报名，「我参加的 / 我发起的」里标「已结束」；
+    费用三种：免费、AA、发起人给参与的人钱（线下自己给，App 不经手；给男生、给女生还是都给，发起人自己选）；
+    新活动的提醒是消息页里多一行「活动提醒」。
+-->
+<link rel="stylesheet" href="common.css">
+<style>
+  .tt { display: flex; gap: 24px; padding: 6px 20px 6px; align-items: center; flex-shrink: 0; }
+  .tt span { color: var(--ink-2); font-size: 16px; position: relative; padding-bottom: 7px; }
+  .tt span.on { color: var(--ink); font-weight: 800; font-size: 20px; }
+  .tt span.on::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); bottom: 0; width: 22px; height: 4px; border-radius: 2px; background: var(--grad); }
+  .tt .city { margin-left: auto; font-size: 13px; padding-bottom: 0; display: flex; align-items: center; gap: 10px; }
+  .tt .city i { color: var(--ink); }
+  .tt .city .bell { position: relative; display: inline-flex; font-weight: 400; }
+  .tt .city .bell em { position: absolute; right: -3px; top: -2px; width: 9px; height: 9px; border-radius: 5px; background: var(--rose); border: 1.5px solid #fbf7f5; }
+  .sub2 { display: flex; gap: 8px; padding: 6px 16px 10px; flex-shrink: 0; }
+  .sub2 span { font-size: 13px; padding: 5px 14px; border-radius: 15px; background: #fff; color: var(--ink-2); box-shadow: 0 2px 8px rgba(43, 28, 34, .05); }
+  .sub2 span.on { background: var(--grad); color: #fff; font-weight: 700; box-shadow: 0 4px 10px rgba(255, 61, 99, .28); }
+  .ev { margin: 0 16px 11px; border-radius: 20px; background: #fff; padding: 13px 14px; box-shadow: 0 8px 22px rgba(43, 28, 34, .07); flex-shrink: 0; }
+  .ev h4 { font-size: 15.5px; font-weight: 800; line-height: 1.4; margin-top: 8px; }
+  .ev .row { margin-top: 9px; }
+  .ev .row.r0 { margin-top: 0; }
+  .ev .t2 { font-size: 12.5px; }
+  .ev.dimmed h4, .ev.dimmed .t2 { color: var(--ink-3); }
+  .ty { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; background: var(--soft); color: var(--rose); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .fee { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; background: #f6f1f2; color: var(--ink-2); white-space: nowrap; flex-shrink: 0; }
+  .fee.give { background: #fff2d6; color: #b06a00; font-weight: 600; }
+  .bar { height: 6px; border-radius: 3px; background: #f1eeef; overflow: hidden; flex: 1; }
+  .bar i { display: block; height: 100%; background: var(--grad); border-radius: 3px; }
+  .fab { position: absolute; right: 16px; bottom: 84px; z-index: 20; height: 46px; padding: 0 20px; border-radius: 23px; background: var(--grad); color: #fff; font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 6px; box-shadow: 0 10px 22px rgba(255, 61, 99, .36); }
+  .sbtn { height: 32px; padding: 0 18px; border-radius: 16px; background: var(--grad); color: #fff; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px rgba(255, 61, 99, .28); white-space: nowrap; flex-shrink: 0; }
+  .sbtn.in2 { background: #fff; color: var(--rose); box-shadow: none; border: 1.5px solid rgba(255, 61, 99, .5); }
+  .sbtn.off { background: #f1eeef; color: var(--ink-3); box-shadow: none; }
+  .st { font-size: 11px; padding: 1px 8px; border-radius: 9px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
+  .st.on { background: #e3f7ec; color: #12a25e; } .st.full { background: #fff4d9; color: #b54708; } .st.off { background: #f1eeef; color: var(--ink-3); } .st.no { background: #fee4e2; color: #d92d20; }
+  .box { margin: 10px 16px 0; background: #fff; border-radius: 18px; padding: 13px 15px; box-shadow: 0 4px 16px rgba(43, 28, 34, .05); flex-shrink: 0; }
+  .box h5 { font-size: 14px; font-weight: 800; margin-bottom: 5px; }
+  .box p { font-size: 13px; line-height: 1.7; color: #4b3d43; }
+  .inf { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.55; color: #4b3d43; margin-top: 7px; }
+  .inf > i { color: var(--ink-2); margin-top: 3px; }
+  .inf .go { margin-left: auto; color: var(--rose); font-weight: 600; white-space: nowrap; font-size: 12.5px; }
+  .avs { display: flex; gap: 6px; align-items: center; }
+  .avs .me-av { width: 32px; height: 32px; }
+  .avs .emp { width: 32px; height: 32px; border-radius: 16px; border: 1.5px dashed var(--ink-3); flex-shrink: 0; }
+  .dockb { position: absolute; left: 14px; right: 14px; bottom: 18px; z-index: 20; display: flex; gap: 10px; padding: 9px; border-radius: 30px; align-items: center; }
+  .hd { width: 38px; height: 4px; border-radius: 2px; background: #e6dcdf; margin: 10px auto 14px; }
+  .pt { display: flex; gap: 10px; align-items: flex-start; margin-top: 11px; font-size: 13.5px; line-height: 1.55; color: #4b3d43; }
+  .pt i { width: 22px; height: 22px; border-radius: 11px; background: var(--soft); color: var(--rose); flex-shrink: 0; margin-top: 1px; }
+  .states { margin-top: 14px; background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 18px rgba(255, 90, 120, .08); }
+  .states .r { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #4b3d43; line-height: 1.5; }
+  .states .r + .r { margin-top: 9px; }
+  .states .sbtn { width: 98px; height: 30px; padding: 0; font-size: 12.5px; }
+  .states .fee { width: 98px; justify-content: center; height: 24px; }
+  .states .gray { width: 98px; flex-shrink: 0; text-align: center; font-size: 11px; color: var(--ink-3); line-height: 1.4; }
+  /* 发起活动 */
+  .pv { background: #fff; border-radius: 6px 20px 20px 20px; padding: 12px 14px; box-shadow: 0 10px 26px rgba(255, 90, 120, .16); width: 262px; border: 1.5px solid rgba(255, 61, 99, .22); }
+  .kv { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.5; margin-top: 6px; color: var(--ink); }
+  .kv span { color: var(--ink-2); width: 30px; flex-shrink: 0; }
+  .kv small { display: block; font-size: 11px; color: #12a25e; margin-top: 1px; }
+  .pk { background: #fff; border-radius: 6px 20px 20px 20px; padding: 11px 13px 4px; box-shadow: 0 4px 16px rgba(43, 28, 34, .06); width: 262px; }
+  .pk-h { font-size: 14px; line-height: 1.5; margin-bottom: 7px; }
+  .pk-r { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 12px; margin-bottom: 5px; background: #f8f4f5; }
+  .pk-r > i { color: var(--ink-2); }
+  .pk-r b { font-size: 13px; display: block; line-height: 1.35; }
+  .pk-r small { font-size: 11px; color: var(--ink-2); }
+  .pk-r.on { background: #fff5f6; box-shadow: inset 0 0 0 1.5px var(--rose); }
+  .pk-r.on > i { color: var(--rose); }
+  .pk-x { text-align: center; font-size: 12.5px; color: var(--ink-2); padding: 6px 0 8px; }
+  .swt { font-size: 13px; color: var(--rose); font-weight: 700; white-space: nowrap; min-width: 34px; text-align: right; }
+  .chips { display: flex; gap: 8px; padding: 0 16px 10px; flex-shrink: 0; overflow: hidden; }
+  .chips span { height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; font-size: 13px; display: inline-flex; align-items: center; color: var(--ink-2); box-shadow: 0 2px 8px rgba(43, 28, 34, .05); white-space: nowrap; flex-shrink: 0; }
+  .chips span.on { background: var(--grad); color: #fff; font-weight: 700; box-shadow: 0 5px 12px rgba(255, 61, 99, .28); }
+  .chips.wrap { flex-wrap: wrap; }
+  .fld { background: #fff; border-radius: 16px; padding: 0 14px; min-height: 46px; display: flex; align-items: center; font-size: 14px; box-shadow: 0 3px 12px rgba(43, 28, 34, .05); margin: 0 16px 8px; flex-shrink: 0; }
+  .fld > span { color: var(--ink-2); width: 62px; flex-shrink: 0; }
+  .fld em { font-style: normal; color: var(--ink-3); }
+  .fld small { display: block; font-size: 11px; color: #12a25e; margin-top: 1px; }
+  .fld .go { margin-left: auto; color: var(--rose); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .f2 { display: flex; gap: 8px; margin: 0 16px 8px; flex-shrink: 0; }
+  .f2 .fld { margin: 0; flex: 1; }
+  .seg { display: flex; gap: 6px; padding: 4px; margin: 0 16px 8px; border-radius: 20px; background: #f4eff0; flex-shrink: 0; }
+  .seg span { flex: 1; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+  .seg span.on { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 2px 8px rgba(43, 28, 34, .08); }
+  .warnbar { margin: 0 16px; background: #fff4d9; color: #9a5b00; border-radius: 14px; padding: 8px 13px; font-size: 12px; line-height: 1.55; flex-shrink: 0; }
+  /* 管理、设置 */
+  .lab { font-size: 13px; color: var(--ink-2); margin: 13px 20px 8px; flex-shrink: 0; display: flex; align-items: center; }
+  .pad { padding: 0 16px; flex-shrink: 0; }
+  .wb { background: #fff; border-radius: 16px; box-shadow: 0 4px 14px rgba(43, 28, 34, .05); overflow: hidden; }
+  .li { display: flex; align-items: center; gap: 11px; padding: 11px 13px; font-size: 14px; }
+  .li + .li { border-top: 1px solid var(--line); }
+  .li .end { margin-left: auto; color: var(--ink-3); font-size: 12.5px; display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .km { display: flex; gap: 8px; padding: 0 16px; flex-shrink: 0; }
+  .km span { flex: 1; height: 44px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--ink-2); box-shadow: 0 2px 8px rgba(43, 28, 34, .05); }
+  .km span.on { border: 1.5px solid var(--rose); color: var(--rose); font-weight: 700; background: #fff5f6; }
+  .switch.on { background: var(--rose); } .switch.on::after { left: 21px; }
+  /* 群聊页、消息页 */
+  .gcard { margin: 0 14px 10px; border-radius: 16px; background: #fff; padding: 10px 12px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 14px rgba(43, 28, 34, .07); flex-shrink: 0; }
+  .sq { width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .gb { background: linear-gradient(165deg, #2f5d50 0%, #6fa07a 55%, #cfe3b4 100%); }
+  .ga { background: linear-gradient(160deg, #3d6b8f 0%, #7fa7b8 38%, #d9c7a3 70%, #8a6a4a 100%); }
+  .gn { background: linear-gradient(135deg, #ff9f43 0%, #ff6b6b 100%); }
+  .nm { font-size: 11px; color: var(--ink-3); margin: 0 0 3px 47px; }
+  .who { font-size: 10px; color: #fff; background: var(--rose); border-radius: 7px; padding: 0 5px; margin-left: 5px; font-weight: 700; }
+  .sys { text-align: center; font-size: 11.5px; color: var(--ink-3); margin: 2px 0 12px; }
+  .fakein { display: flex; gap: 8px; align-items: center; }
+  .fakein .b { flex: 1; height: 44px; border-radius: 22px; background: #fff; box-shadow: 0 4px 16px rgba(43, 28, 34, .07); color: var(--ink-3); font-size: 14px; display: flex; align-items: center; padding: 0 18px; }
+  .fakein .s { width: 44px; height: 44px; border-radius: 22px; background: #fff; color: var(--ink); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(43, 28, 34, .07); }
+  .ent { flex: 1; border-radius: 20px; padding: 12px 10px; text-align: center; }
+  .ent .num { font-size: 20px; font-weight: 800; }
+  .cl { display: flex; align-items: center; gap: 12px; padding: 10px 18px; }
+  .cl.hl { background: rgba(255, 61, 99, .05); }
+  .cl .av { width: 54px; height: 54px; border-radius: 27px; flex-shrink: 0; position: relative; }
+  .cl .av.g { border-radius: 16px; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .dot { position: absolute; right: -2px; top: -2px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--rose); color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; padding: 0 4px; }
+  .gt2 { font-size: 10.5px; height: 18px; padding: 0 7px; border-radius: 9px; display: inline-flex; align-items: center; font-weight: 600; flex-shrink: 0; }
+  .gt2.t { background: #e6f0f7; color: #2f6690; } .gt2.e { background: #e5f4e8; color: #2f7d4a; }
+  .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 提醒列表 */
+  .nt { margin: 0 16px 9px; border-radius: 18px; background: #fff; padding: 12px 14px; box-shadow: 0 4px 16px rgba(43, 28, 34, .05); flex-shrink: 0; }
+  .nt .hdr { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); }
+  .nt .hdr b { font-size: 11px; height: 19px; padding: 0 8px; border-radius: 10px; display: inline-flex; align-items: center; }
+  .nt .hdr b.n { background: var(--soft); color: var(--rose); } .nt .hdr b.c { background: #fff4d9; color: #b54708; } .nt .hdr b.x { background: #f1eeef; color: var(--ink-2); } .nt .hdr b.d { background: #fee4e2; color: #d92d20; }
+  .nt .hdr span { margin-left: auto; color: var(--ink-3); font-size: 11px; }
+  .nt h4 { font-size: 14.5px; font-weight: 700; line-height: 1.45; margin-top: 7px; }
+  .nt p { font-size: 12.5px; color: var(--ink-2); line-height: 1.55; margin-top: 3px; }
+  .nt.unread { box-shadow: 0 4px 16px rgba(43, 28, 34, .05), inset 3px 0 0 var(--rose); }
+  .hint { margin: 0 16px 10px; background: #fff; border-radius: 14px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; color: #4b3d43; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 12px rgba(43, 28, 34, .05); flex-shrink: 0; }
+  .hint i { color: var(--rose); }
+  .hint b { margin-left: auto; color: var(--rose); white-space: nowrap; }
+  /* 规则卡片 */
+  .plan { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: 800px; }
+  .pc { background: #fff; border-radius: 22px; padding: 16px 18px; box-shadow: 0 12px 30px rgba(255, 90, 120, .1); font-size: 13.5px; line-height: 1.7; color: #4b3d43; }
+  .pc h3 { font-size: 16px; color: var(--ink); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .pc h3 i { width: 26px; height: 26px; border-radius: 9px; background: var(--soft); color: var(--rose); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-weight: 800; font-size: 13px; }
+  .pc ul { padding-left: 18px; } .pc li { margin-bottom: 4px; } .pc b { color: var(--ink); }
+  .pc.warn { background: #fffaf0; box-shadow: 0 12px 30px rgba(240, 160, 60, .12); }
+  .pc.warn h3 i { background: #ffedd0; color: #b54708; }
+  .tbd { color: #b54708; background: #fff4e5; border: 1px dashed #f0b56a; border-radius: 5px; padding: 0 5px; font-weight: 600; white-space: nowrap; }
+  .mine { color: #b54708; background: #fff4e5; border-radius: 4px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 4px; }
+  .flow .st { font-size: 12px; padding: 2px 9px; }
+  .flow em { font-style: normal; color: var(--ink-3); }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>第 3 步：同城相亲活动</h1>
+  <p>这是规划图里「相亲活动」那一块的细样稿，<b>过关了我再写代码</b>。人、活动、地点、数字都是示意。</p>
+  <p><b>你今天（11-29）定的六处都画进来了</b>：地点在服务器上用高德查成坐标、看地图时 iOS 用苹果地图安卓用高德；真人认证跟着后台开关走；一到开始时间就下掉、标「已结束」；费用多一种「发起人给参与的人钱」（线下自己给，给谁发起人自己选）；提醒是消息页里多一行「活动提醒」。</p>
+  <p>标了 <span class="mine">我定的</span> 的是你没说、我按理解先定的；标了 <span class="tbd">待定</span> 的要你给。第 7 组是规则和这一步要动哪些东西（不是界面）。</p>
+</div>
+
+<!-- ============ A：大厅 · 相亲活动 ============ -->
+<section data-s="a">
+  <h2><b>1</b>大厅「相亲活动」：三个小标签，直接是列表</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">相亲活动 · 附近的 <small>同城、还没开始的活动</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="tt"><span>旅行</span><span class="on">相亲活动</span><span class="city">成都 ▾<b class="bell"><i data-ic="bell" data-s="19"></i><em></em></b></span></div>
+        <div class="sub2"><span class="on">附近的</span><span>我参加的</span><span>我发起的</span></div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">徒步</span><span class="t3">6.2 km</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">周六 09:00</span></div>
+          <h4>龙泉山日出徒步，下山一起吃火锅</h4>
+          <div class="t2" style="margin-top:5px"><i data-ic="pin" data-s="12" style="vertical-align:-1px"></i> 龙泉驿区 · 龙泉驿地铁站 B 口</div>
+          <div class="row"><div class="me-av photo" style="width:26px;height:26px;background-image:url(img/f1.jpg);background-position:center 20%"></div><span class="t2">小林 发起</span><span class="grow"></span><span class="fee">AA</span></div>
+          <div class="row"><span class="t2" style="white-space:nowrap">男 2/4 · 女 3/4</span><div class="bar"><i style="width:62%"></i></div><span class="sbtn">参与</span></div>
+        </div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">露营</span><span class="t3">18 km</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">周日 14:00</span></div>
+          <h4>三岔湖露营，带了天幕和卡式炉</h4>
+          <div class="t2" style="margin-top:5px"><i data-ic="pin" data-s="12" style="vertical-align:-1px"></i> 简阳市 · 三岔湖景区</div>
+          <div class="row"><div class="me-av photo" style="width:26px;height:26px;background-image:url(img/p2.jpg)"></div><span class="t2">大周 发起</span><span class="grow"></span><span class="fee give">给女生 ¥50 / 人</span></div>
+          <div class="row"><span class="t2" style="white-space:nowrap">男 3/3 · 女 1/3</span><div class="bar"><i style="width:66%"></i></div><span class="sbtn off">男生已满</span></div>
+        </div>
+        <div class="ev" style="margin-bottom:0">
+          <div class="row r0"><span class="ty">飞盘</span><span class="t3">3.1 km</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">下周三 19:30</span></div>
+          <h4>下班来一场飞盘，新手也能玩</h4>
+        </div>
+        <div class="fab"><i data-ic="plus" data-s="18"></i>发起活动</div>
+        <div class="tabbar"><div class="tab">广场</div><div class="tab on">大厅</div><div class="tab"><div class="plus"><i data-ic="plus" data-s="18"></i></div></div><div class="tab">消息</div><div class="tab">我的</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>看到什么</b>：这个城市里还没开始的活动，男女都看得到（你定的：同性也能看、能报）。默认是我资料里的城市，右上角能换。</div>
+        <div><b>怎么排</b> <span class="mine">我定的</span>：快开始的排前面；每张卡写着离我多远。想改成「离我近的排前面」告诉我。</div>
+        <div><b>一张卡</b>：类型、距离、时间、标题、集合地点、谁发起的、费用、男女各报了几个（发起人算在里面）。点卡片进详情；点「参与」先弹一层说明（第 2 组）。</div>
+        <div><b>费用小标三种</b>：「免费」「AA」是灰的；「给女生 ¥50 / 人」这种是黄的——发起人线下给参与的人钱（第 3 组右屏）。</div>
+        <div><b>我这个性别的名额满了</b>：按钮变灰写「男生已满 / 女生已满」，卡片还在（有人退出就能再报）。</div>
+        <div>右上角的<b>小铃铛</b>进「活动提醒」（第 5 组），有没看的提醒时带红点。右下角「发起活动」。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">相亲活动 · 我参加的 <small>「我发起的」是同一个样子</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="tt"><span>旅行</span><span class="on">相亲活动</span><span class="city">成都 ▾<i data-ic="bell" data-s="19"></i></span></div>
+        <div class="sub2"><span>附近的</span><span class="on">我参加的</span><span>我发起的</span></div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">徒步</span><span class="st on">报名中</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">周六 09:00</span></div>
+          <h4>龙泉山日出徒步，下山一起吃火锅</h4>
+          <div class="row"><span class="t2" style="white-space:nowrap">男 3/4 · 女 3/4</span><span class="grow"></span><span class="sbtn in2">进入群聊</span></div>
+        </div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">聚餐</span><span class="st full">人齐了</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">明天 18:30</span></div>
+          <h4>玉林路串串，吃完去小酒馆</h4>
+          <div class="row"><span class="t2" style="white-space:nowrap">男 3/3 · 女 3/3</span><span class="grow"></span><span class="sbtn in2">进入群聊</span></div>
+        </div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">飞盘</span><span class="st off">已结束</span><span class="grow"></span><span class="t2">11 月 27 日 19:30</span></div>
+          <h4>下班来一场飞盘，新手也能玩</h4>
+          <div class="row"><span class="t2">群聊明天 19:30 自动解散</span><span class="grow"></span><span class="sbtn in2">进入群聊</span></div>
+        </div>
+        <div class="ev dimmed" style="margin-bottom:0">
+          <div class="row r0"><span class="ty" style="background:#f1eeef;color:var(--ink-3)">桌游</span><span class="st no">已取消</span><span class="grow"></span><span class="t2">11 月 22 日 14:00</span></div>
+          <h4>周末桌游局，阿瓦隆和狼人杀</h4>
+        </div>
+        <div class="tabbar"><div class="tab">广场</div><div class="tab on">大厅</div><div class="tab"><div class="plus"><i data-ic="plus" data-s="18"></i></div></div><div class="tab">消息</div><div class="tab">我的</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>四种状态</b>：报名中、人齐了（男女都满）、已结束、已取消。还没开始的在上面，过去的在下面。</div>
+        <div><b>「已结束」</b>（你定的）：一到开始时间就标上，同时从「附近的」里下掉、不能再报名。群还留 3 天，这里写着什么时候解散。</div>
+        <div><b>「我发起的」</b>是同样的卡片，点进去是带管理的详情（第 4 组左屏）。</div>
+        <div>这两个标签不分城市，换城市只影响「附近的」。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B：活动详情 + 参与 ============ -->
+<section data-s="b">
+  <h2><b>2</b>活动详情 → 参与 → 进群</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">活动详情 <small>点卡片进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">活动</div><span class="ic-btn"><i data-ic="more"></i></span></div>
+        <div class="box" style="margin-top:2px">
+          <div class="row"><span class="ty">徒步</span><span class="t3">离你 6.2 km</span></div>
+          <div style="font-size:18px;font-weight:800;line-height:1.4;margin-top:8px">龙泉山日出徒步，下山一起吃火锅</div>
+          <div class="inf"><i data-ic="clock" data-s="13"></i><span>周六 12 月 5 日 09:00</span></div>
+          <div class="inf"><i data-ic="pin" data-s="13"></i><span>龙泉驿区 · 龙泉驿地铁站 B 口</span><span class="go">看地图 ›</span></div>
+          <div class="inf"><i data-ic="wallet" data-s="13"></i><span>各付各的（AA）</span></div>
+        </div>
+        <div class="box"><h5>说明</h5><p>来回 8 公里，慢慢走，3 小时左右。穿运动鞋，带水。下山一起去吃火锅。</p></div>
+        <div class="box"><h5>已报名 5 / 8</h5>
+          <div class="row" style="margin-top:7px"><span class="t2" style="width:22px">女</span><div class="avs"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="me-av photo" style="background-image:url(img/f2.jpg);background-position:center 20%"></div><div class="me-av photo" style="background-image:url(img/f3.jpg);background-position:center 20%"></div><div class="emp"></div></div><span class="t3" style="margin-left:auto">还差 1 位</span></div>
+          <div class="row" style="margin-top:8px"><span class="t2" style="width:22px">男</span><div class="avs"><div class="me-av photo" style="background-image:url(img/p2.jpg)"></div><div class="me-av photo" style="background-image:url(img/p3.jpg)"></div><div class="emp"></div><div class="emp"></div></div><span class="t3" style="margin-left:auto">还差 2 位</span></div>
+        </div>
+        <div class="box"><div class="row"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="grow"><b style="font-size:14px">小林</b><span class="who" style="margin-left:6px">发起人</span><div class="t3" style="margin-top:3px">真人认证 · 点头像看她的相亲画像</div></div><i data-ic="right" data-s="16" style="color:var(--ink-3)"></i></div></div>
+        <div class="dockb glass"><div class="grow" style="padding-left:10px"><div class="t3">参与 = 进这个活动的群</div><b style="font-size:13.5px">男生还有 2 个名额</b></div><div class="btn" style="height:46px;padding:0 26px;font-size:15px">参与</div></div>
+      </div></div>
+      <div class="notes">
+        <div>类型、距离、标题、时间、集合地点、费用、说明，都是发起人填的（或者和 AI 聊出来的）。</div>
+        <div><b>「看地图」</b>（你定的）：iOS 打开苹果自带的地图，安卓打开高德（没装就开高德的网页），浏览器开高德的网页。App 里不装地图。</div>
+        <div><b>已报名的人只显示头像</b>，男女分开排，空位是虚线圈。点头像进相亲画像。发起人排在自己那一边的第一个。</div>
+        <div>「真人认证」的小字只在这个人做过认证时才写。</div>
+        <div>右上角「···」：<b>举报这个活动</b>；发起人自己看到的是另一种样子（第 4 组）。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">点「参与」以后 <small>从底下弹上来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">活动</div><span class="ic-btn"><i data-ic="more"></i></span></div>
+        <div class="box" style="margin-top:2px">
+          <div class="row"><span class="ty">徒步</span><span class="t3">离你 6.2 km</span></div>
+          <div style="font-size:18px;font-weight:800;line-height:1.4;margin-top:8px">龙泉山日出徒步，下山一起吃火锅</div>
+          <div class="inf"><i data-ic="clock" data-s="13"></i><span>周六 12 月 5 日 09:00</span></div>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="hd"></div>
+          <div style="font-size:19px;font-weight:800">参加这个活动</div>
+          <div class="t2" style="margin-top:4px">龙泉山日出徒步 · 周六 09:00 · 发起人 小林</div>
+          <div class="pt"><i data-ic="chat" data-s="13"></i><span><b style="color:var(--ink)">参与 = 进这个活动的群。</b>发起人和已经报名的人都在群里，细节在群里商量。</span></div>
+          <div class="pt"><i data-ic="wallet" data-s="13"></i><span><b style="color:var(--ink)">费用：各付各的（AA）。</b>钱的事都在线下，平台不经手、不担保。</span></div>
+          <div class="pt"><i data-ic="shield" data-s="13"></i><span>活动是用户自己组织的，不是平台办的。<b style="color:var(--ink)">在公共场所见面，见面前不要转账</b>；不想去了随时可以退群；有人推销、收费、骚扰，直接举报。</span></div>
+          <div class="btn" style="margin-top:18px">参与并进群</div>
+          <div style="text-align:center;color:var(--ink-2);font-size:14px;margin-top:13px">再看看</div>
+        </div>
+      </div></div>
+      <div class="notes">
+        <div><b>点「参与」先弹这一层</b> <span class="mine">我定的</span>（和约单是同一个做法）：三件事说清楚——参与就是进群、钱怎么算、安全。点「参与并进群」才真的进群、占一个名额。</div>
+        <div><b>真人认证</b>（你定的）：跟着后台「必须先认证」的开关走。开关开着时，没认证的人点了会被带去认证；开关关着时不拦。发起活动也一样。</div>
+        <div>进群以后和线路群一样：马上出现在消息列表里，群里出一行「××× 加入了群聊」。</div>
+      </div>
+      <div class="states">
+        <div style="font-size:13px;font-weight:800;margin-bottom:9px">「参与」按钮的几种样子</div>
+        <div class="r"><span class="sbtn">参与</span><span>还没报名，我这个性别还有名额</span></div>
+        <div class="r"><span class="sbtn in2">进入群聊</span><span>已经报名了（在群里），点了直接进群</span></div>
+        <div class="r"><span class="sbtn off">男生已满</span><span>我这个性别满了（另一边还有也不能占）</span></div>
+        <div class="r"><span class="sbtn off">已结束</span><span>到了开始时间；或者发起人取消了（写「已取消」）</span></div>
+        <div class="r"><span class="sbtn off">不能参与</span><span>被发起人移出过这个群的人（群聊的规矩：进不回来）</span></div>
+        <div style="font-size:13px;font-weight:800;margin:13px 0 9px">弹层里「费用」那一条的三种写法</div>
+        <div class="r"><span class="fee">免费</span><span>不用花钱。</span></div>
+        <div class="r"><span class="fee">AA</span><span>各付各的（AA）。</span></div>
+        <div class="r"><span class="fee give">给女生 ¥50 / 人</span><span>发起人给每位到场的女生 50 元，<b>线下当面给</b>。平台不经手、不担保，没给到平台也追不回来。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ C：发起活动 ============ -->
+<section data-s="c">
+  <h2><b>3</b>发起活动：默认和 AI 聊，表单兜底</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">发起活动 <small>默认是这一屏</small></div>
+      <div class="phone"><div class="island"></div><div class="screen mesh">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">发起活动<span class="aib">人工智能</span></div><span class="swt">自己填</span></div>
+        <div class="body">
+          <div class="br me"><div class="bb me">周六早上 9 点龙泉山徒步，龙泉驿地铁站 B 口集合，男女各 4 个，AA</div><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div></div>
+          <div class="br"><div class="orb"><i data-ic="heart" data-s="18"></i></div><div class="pk">
+            <div class="pk-h">集合地点我在地图上找到这几个，是哪一个？</div>
+            <div class="pk-r on"><i data-ic="pin" data-s="15"></i><div class="grow"><b>龙泉驿地铁站 B 口</b><small>龙泉驿区 · 地铁 2 号线</small></div><i data-ic="check" data-s="15"></i></div>
+            <div class="pk-r"><i data-ic="pin" data-s="15"></i><div class="grow"><b>龙泉驿火车站地铁站 B 口</b><small>龙泉驿区 · 地铁 2 号线</small></div></div>
+            <div class="pk-r"><i data-ic="pin" data-s="15"></i><div class="grow"><b>龙泉驿火车站南地铁站 B 口</b><small>龙泉驿区 · 地铁 30 号线</small></div></div>
+            <div class="pk-x">都不是 · 用我现在的位置</div>
+          </div></div>
+          <div class="br"><div class="orb"><i data-ic="heart" data-s="18"></i></div><div class="pv">
+            <div class="row" style="gap:8px;align-items:flex-start"><span class="ty">徒步</span><b style="font-size:14px;line-height:1.55">龙泉山徒步</b></div>
+            <div class="kv"><span>时间</span>周六 12 月 5 日 09:00</div>
+            <div class="kv"><span>集合</span><div>龙泉驿地铁站 B 口<small>✓ 龙泉驿区 · 地铁 2 号线</small></div></div>
+            <div class="kv"><span>人数</span>男 4 · 女 4（算上你自己）</div>
+            <div class="kv"><span>费用</span>各付各的（AA）</div>
+          </div></div>
+        </div>
+        <div class="dock">
+          <div class="row"><div class="btn ghost" style="flex:1;height:46px;font-size:15px">再改改</div><div class="btn" style="flex:1.5;height:46px;font-size:15px">发布</div></div>
+          <div class="cost">这次 AI 用了 <b>0.01 牵豆</b> · 还剩 <b>4.97</b> <i data-ic="right" data-s="12"></i></div>
+        </div>
+      </div></div>
+      <div class="notes">
+        <div>和规划图一样（你定的）：一句话说完也行，AI 认出类型、时间、集合地点、男女人数、费用，<b>差什么问什么</b>；认完出一张卡，<b>必须自己点「发布」</b>。</div>
+        <div><b>集合地点</b>（你定的：服务器上用高德查）：发起人说的地点文字，服务器拿去高德查，<b>列出最像的 3 个让他自己点一个</b>，点了才出下面那张卡。卡上绿色那行是他选中的。出了卡以后都对就点「发布」，要改直接说（「改成 8 点」「位置不对」）。</div>
+        <div><b>为什么不直接用查到的第一个</b>：11-29 我拿你申请的 Key 试了 13 个成都的地点。真有的地方查得准；但<b>高德几乎不会说「找不到」</b>——编一个不存在的地铁站，它也给出几个名字像的。所以必须让发起人自己认一下。</div>
+        <div><b>人数算上发起人自己</b> <span class="mine">我定的</span>：说「男女各 4 个」，小林是女生，就是还能再来 3 个女生、4 个男生。</div>
+        <div>说了要收钱（「每人交 100 给我」）AI 会拒绝，告诉他只有三种费用：免费、AA、他给参与的人钱。</div>
+        <div>AI 的费用从发起人自己的牵豆里扣，填了自己 Key 的不扣（你定的）。发布后直接显示，先发后审（你定的）。</div>
+      </div>
+      <div class="states">
+        <div style="font-size:13px;font-weight:800;margin-bottom:9px">集合地点的几种情况</div>
+        <div class="r"><span class="gray">有对的</span><span>点一个。活动的位置就是它，别人看到的是离它多远。</span></div>
+        <div class="r"><span class="gray">都不对</span><span>换个说法再查（加上区、地铁站、商场名）；或者点最下面那一行。</span></div>
+        <div class="r"><span class="gray">用我现在的位置</span><span>活动的位置 = 发起人手机现在在哪。集合地点的文字照样显示，但别人看到的其实是<b>离发起人多远</b> <span class="mine">我定的</span>。</span></div>
+        <div class="r"><span class="gray">高德用不了</span><span>连不上、或者哪天不让用了：不出这个列表，直接按「用我现在的位置」算，<b>活动照样能发</b> <span class="mine">我定的</span>。</span></div>
+        <div class="r"><span class="gray">两样都没有</span><span>高德用不了、也不知道发起人在哪：照样能发，只是不显示距离，提醒按「全城」推。</span></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">表单 <small>兜底：自己想填、牵豆不够、AI 出错</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">发起活动</div><span class="swt">AI 帮我填</span></div>
+        <div class="chips"><span>徒步</span><span class="on">露营</span><span>骑行</span><span>飞盘</span><span>桌游</span><span>聚餐</span><span>其他</span></div>
+        <div class="fld"><span>标题</span>三岔湖露营，带了天幕和卡式炉</div>
+        <div class="fld"><span>时间</span>周日 12 月 6 日 14:00</div>
+        <div class="fld"><span>集合地点</span><div>三岔湖景区<small>✓ 简阳市 · 望湖北街 178 号</small></div><span class="go">换一个</span></div>
+        <div class="f2"><div class="fld"><span>男生</span>3 人</div><div class="fld"><span>女生</span>3 人</div></div>
+        <div class="seg"><span>免费</span><span>AA</span><span class="on">我给参与的人钱</span></div>
+        <div class="f2"><div class="fld" style="flex:.8"><span style="width:38px">每人</span>¥ 50</div><div class="seg" style="margin:0;flex:1.2;border-radius:16px"><span class="on" style="height:38px">给女生</span><span style="height:38px">给男生</span><span style="height:38px">都给</span></div></div>
+        <div class="fld"><span>说明</span><em>路线、强度、要带什么</em></div>
+        <div class="warnbar">活动在公共场所进行；钱的事都在线下，不在 App 里收付；你写的「给参与的人钱」要当面给到。有人举报属实，活动会被下架。</div>
+        <div class="pad" style="margin-top:10px"><div class="btn">发布</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>七样</b>：类型、标题、时间、集合地点、男女人数、费用、说明（说明可以不填）。填地点时同样去高德查、同样弹出最像的 3 个让他点；选中的显示在下面，「换一个」重新选。</div>
+        <div><b>费用第三种「我给参与的人钱」</b>（你定的）：选了它才出现下面一行——每人多少元、给女生 / 给男生 / 都给。<b>线下自己给，App 不经手</b>，App 里没有任何付款按钮。</div>
+        <div>金额 <span class="mine">我定的</span>：每人 1～200 元，只能填整数。上限你想改告诉我。</div>
+        <div><b>界面上我没有用「服务费」三个字</b> <span class="mine">我定的</span>，写的是「给参与的人钱 / 给女生 ¥50」。原因见第 7 组的黄卡片；你坚持要写「服务费」我就改。</div>
+        <div>用表单发不花牵豆。右上角「AI 帮我填」回到左边那一屏，已经填的带过去；牵豆不够或 AI 出错时自动到这一屏，AI 认出来的也带过来。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ D：发起人 + 活动群 ============ -->
+<section data-s="d">
+  <h2><b>4</b>发起人看到的详情，和活动的群</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">活动详情 · 发起人自己看 <small>从「我发起的」点进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">我发起的活动</div><span style="width:34px"></span></div>
+        <div class="box" style="margin-top:2px">
+          <div class="row"><span class="ty">徒步</span><span class="st on">报名中</span></div>
+          <div style="font-size:17px;font-weight:800;line-height:1.4;margin-top:8px">龙泉山日出徒步，下山一起吃火锅</div>
+          <div class="inf"><i data-ic="clock" data-s="13"></i><span>周六 12 月 5 日 08:30</span></div>
+          <div class="inf"><i data-ic="pin" data-s="13"></i><span>龙泉驿区 · 龙泉驿地铁站 B 口</span></div>
+          <div class="inf"><i data-ic="wallet" data-s="13"></i><span>各付各的（AA）</span></div>
+        </div>
+        <div class="lab">报名的人 · 5 / 8</div>
+        <div class="pad"><div class="wb">
+          <div class="li"><span class="t2" style="width:22px">女</span><div class="avs"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="me-av photo" style="background-image:url(img/f2.jpg);background-position:center 20%"></div><div class="me-av photo" style="background-image:url(img/f3.jpg);background-position:center 20%"></div><div class="emp"></div></div><span class="end">3 / 4</span></div>
+          <div class="li"><span class="t2" style="width:22px">男</span><div class="avs"><div class="me-av photo" style="background-image:url(img/p2.jpg)"></div><div class="me-av photo" style="background-image:url(img/p3.jpg)"></div><div class="emp"></div><div class="emp"></div></div><span class="end">2 / 4</span></div>
+        </div></div>
+        <div class="lab">管理</div>
+        <div class="pad"><div class="wb">
+          <div class="li"><i data-ic="pencil" data-s="18" style="color:var(--rose)"></i><div class="grow"><b>改时间、地点、说明</b><div class="t3" style="margin-top:2px">改了群里会出一行提示，报名的人各收到一条提醒</div></div><span class="end"><i data-ic="right" data-s="14"></i></span></div>
+          <div class="li"><i data-ic="users" data-s="18" style="color:var(--rose)"></i><div class="grow"><b>改人数</b></div><span class="end">男 4 · 女 4 <i data-ic="right" data-s="14"></i></span></div>
+        </div></div>
+        <div class="pad" style="margin-top:10px"><div class="wb" style="height:46px;display:flex;align-items:center;justify-content:center;color:#f04438;font-weight:600;font-size:15px">取消活动</div></div>
+        <div class="dockb glass"><div class="grow" style="padding-left:10px"><div class="t3">你是发起人，也是群主</div><b style="font-size:13.5px">6 人在群里</b></div><div class="btn" style="height:46px;padding:0 22px;font-size:15px">进入群聊</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>发布成功的那一刻</b>自动建好这个活动的群，发起人是群主，直接在群里。</div>
+        <div><b>能改的</b> <span class="mine">我定的</span>：时间、地点、说明随时能改（开始前）；人数能加，减的时候不能少于已经报名的人数。<b>类型和费用不能改</b>——别人是看了费用才报的名，要改只能取消了重新发。</div>
+        <div><b>移出某个人</b>在群资料里（群聊做好的那一套）：移出后他的名额空出来，他不能再报这个活动。</div>
+        <div><b>取消活动</b>：先问一句确认。取消后群当场解散（群里一行「活动已取消，群聊已解散」，这句现成的），报名的人各收到一条提醒。</div>
+        <div><b>发起人不能退群</b>（群聊的规矩），不想办了只能取消。</div>
+        <div>同时最多能有 3 个还没开始的活动 <span class="mine">我定的</span>，免得一个人刷屏。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">活动的群 <small>群聊第 1 步已经做好，这里只补顶上那张卡</small></div>
+      <div class="phone"><div class="island"></div><div class="screen mesh">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">龙泉山日出徒步（6）</div><span class="ic-btn"><i data-ic="more"></i></span></div>
+        <div class="gcard"><div class="sq gb"><i data-ic="leaf" data-s="22"></i></div><div class="grow"><b style="font-size:13.5px">周六 12 月 5 日 08:30</b><div class="t3 one" style="margin-top:3px">龙泉驿地铁站 B 口 · AA</div></div><span class="t2" style="font-size:12.5px;white-space:nowrap">看活动 ›</span></div>
+        <div class="body">
+          <div class="sys">你通过「参与」加入了群聊</div>
+          <div class="nm">小林<span class="who">发起人</span></div>
+          <div class="br"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="bb ai">欢迎～ 来回 8 公里，不赶路</div></div>
+          <div class="br me"><div class="bb me">好的，我从东门坐地铁过去</div><div class="me-av photo" style="background-image:url(img/p1.jpg)"></div></div>
+          <div class="sys">发起人把时间改成了 周六 12 月 5 日 08:30</div>
+          <div class="nm">小林<span class="who">发起人</span></div>
+          <div class="br"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="bb ai">提前半小时，想赶上日出后的云海</div></div>
+          <div class="nm">阿雯</div>
+          <div class="br"><div class="me-av photo" style="background-image:url(img/f2.jpg);background-position:center 20%"></div><div class="bb ai">可以，我多带两瓶水</div></div>
+        </div>
+        <div class="dock"><div class="fakein"><div class="b">发消息…</div><div class="s"><i data-ic="plus" data-s="20"></i></div></div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>顶上钉着活动卡</b>：时间、集合地点、费用，点「看活动」回活动详情。活动改了，卡片当场跟着变。三端的群聊页都要补这张卡（位置早就留好了）。</div>
+        <div>群名用活动的标题（太长取前面一段）。群主小标写「发起人」、群的头像是绿色的树叶图标，这两样群聊那一步已经做好。</div>
+        <div><b>群里的人数上限 = 男女名额加起来</b>，所以名额满了群也就满了。</div>
+      </div>
+      <div class="states">
+        <div style="font-size:13px;font-weight:800;margin-bottom:9px">群里会自动出的几行灰字</div>
+        <div class="r"><span class="gray">有人参与 / 退出</span><span>「××× 加入了群聊」「××× 退出了群聊」（现成的）</span></div>
+        <div class="r"><span class="gray">改了活动</span><span>「发起人把时间改成了 …」「发起人把集合地点改成了 …」</span></div>
+        <div class="r"><span class="gray">到开始时间</span><span>输入框上面提示「活动已结束，这个群 3 天后自动解散」（现成的）</span></div>
+        <div class="r"><span class="gray">取消 / 被下架</span><span>「活动已取消，群聊已解散」（现成的）</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ E：活动提醒 ============ -->
+<section data-s="e">
+  <h2><b>5</b>活动提醒：消息页里多一行，点进去是提醒列表</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">消息页 <small>多了「活动提醒」这一行</small></div>
+      <div class="phone"><div class="island"></div><div class="screen mesh">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div style="font-size:24px;font-weight:800;padding:6px 20px 12px">消息</div>
+        <div class="row" style="padding:0 16px;gap:10px">
+          <div class="ent glass"><div class="num" style="color:var(--rose)">2</div><div class="t2" style="font-size:12px;margin-top:2px">喜欢我的</div></div>
+          <div class="ent glass"><div class="num">1</div><div class="t2" style="font-size:12px;margin-top:2px">我喜欢的</div></div>
+          <div class="ent glass"><div class="num">3</div><div class="t2" style="font-size:12px;margin-top:2px">互相喜欢</div></div>
+        </div>
+        <div style="height:14px"></div>
+        <div class="cl hl">
+          <div class="av g gn"><i data-ic="bell" data-s="24"></i><span class="dot">2</span></div>
+          <div class="grow"><div class="row" style="gap:6px"><b style="font-size:16px">活动提醒</b><span class="t3" style="margin-left:auto;flex-shrink:0">刚刚</span></div><div class="t2 one" style="margin-top:4px">小林 发起了徒步 · 离你 6.2 km：龙泉山日出…</div></div>
+        </div>
+        <div class="cl">
+          <div class="av g ga"><i data-ic="car" data-s="24"></i><span class="dot">3</span></div>
+          <div class="grow"><div class="row" style="gap:6px"><b class="one" style="font-size:16px">川西环线 12-06 团</b><span class="gt2 t">旅行</span><span class="t3" style="margin-left:auto;flex-shrink:0">10:40</span></div><div class="t2 one" style="margin-top:4px">老猫：车上有氧气瓶。定金 500，出发前…</div></div>
+        </div>
+        <div class="cl">
+          <div class="av photo" style="background-image:url(img/f2.jpg)"></div>
+          <div class="grow"><div class="row"><b style="font-size:16px">阿雯</b><span class="t3" style="margin-left:auto">10:24</span></div><div class="t2 one" style="margin-top:4px">周末那家店我也想去</div></div>
+        </div>
+        <div class="cl">
+          <div class="av g gb"><i data-ic="leaf" data-s="24"></i></div>
+          <div class="grow"><div class="row" style="gap:6px"><b class="one" style="font-size:16px">龙泉山日出徒步</b><span class="gt2 e">活动</span><span class="t3" style="margin-left:auto;flex-shrink:0">09:12</span></div><div class="t2 one" style="margin-top:4px">阿雯：可以，我多带两瓶水</div></div>
+        </div>
+        <div class="cl">
+          <div class="av photo" style="background-image:url(img/f3.jpg)"></div>
+          <div class="grow"><div class="row"><b style="font-size:16px">书岚</b><span class="t3" style="margin-left:auto">昨天</span></div><div class="t2 one" style="margin-top:4px">好的，那到时候见</div></div>
+        </div>
+        <div class="tabbar"><div class="tab">广场</div><div class="tab">大厅</div><div class="tab"><div class="plus"><i data-ic="plus" data-s="18"></i></div></div><div class="tab on">消息</div><div class="tab">我的</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>消息页多一行「活动提醒」</b>（你定的）：橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数，算进底部「消息」的未读数。</div>
+        <div><b>放在哪</b> <span class="mine">我定的</span>：和群、单聊混在一个列表里，按最新一条的时间排（有新提醒就到最上面）；<b>一条提醒都没收到过的人没有这一行</b>。</div>
+        <div><b>这一行三端都要加</b>：网页、安卓、iOS 的消息页各改一处（安卓、iOS 的消息页是原生写的）。点进去的提醒列表是网页，三端共用。</div>
+        <div><b>App 关着的时候收不到</b>：下次打开才看到这一行的红点。手机推送是第 4 步。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">活动提醒 <small>点那一行进来；也能从大厅的小铃铛进</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">活动提醒</div><span class="swt">设置</span></div>
+        <div class="nt unread">
+          <div class="hdr"><b class="n">新活动</b>徒步 · 离你 6.2 km<span>刚刚</span></div>
+          <h4>龙泉山日出徒步，下山一起吃火锅</h4>
+          <p>小林 发起 · 周六 09:00 · 龙泉驿地铁站 B 口 · AA</p>
+        </div>
+        <div class="nt unread">
+          <div class="hdr"><b class="c">时间改了</b>你参加的活动<span>10:12</span></div>
+          <h4>三岔湖露营，带了天幕和卡式炉</h4>
+          <p>发起人把时间改成了 周日 12 月 6 日 15:00</p>
+        </div>
+        <div class="nt">
+          <div class="hdr"><b class="n">新活动</b>飞盘 · 离你 3.1 km<span>昨天</span></div>
+          <h4>下班来一场飞盘，新手也能玩</h4>
+          <p>阿雯 发起 · 下周三 19:30 · 东湖公园南门 · 免费</p>
+        </div>
+        <div class="nt">
+          <div class="hdr"><b class="x">取消了</b>你参加的活动<span>11 月 22 日</span></div>
+          <h4>周末桌游局，阿瓦隆和狼人杀</h4>
+          <p>发起人取消了这个活动，群聊已解散</p>
+        </div>
+        <div class="nt">
+          <div class="hdr"><b class="d">被下架</b>你发起的活动<span>11 月 20 日</span></div>
+          <h4>周五晚上 KTV，男生请客</h4>
+          <p>有人举报，平台核实后下架了：在活动里推销酒水。</p>
+        </div>
+      </div></div>
+      <div class="notes">
+        <div><b>四种提醒</b>：</div>
+        <div><b>新活动</b>（你定的）：同城的异性发起了活动，并且在我设的公里数以内。只在发布的那一刻推一次。</div>
+        <div><b>我参加的活动变了</b> <span class="mine">我定的</span>：改了时间 / 地点、被取消了。这个不分性别、不看公里数，报了名的都收到。</div>
+        <div><b>我发起的活动被平台下架了</b> <span class="mine">我定的</span>：带一句原因。</div>
+        <div><b>有人报名我的活动不发提醒</b> <span class="mine">我定的</span>：群里已经有「××× 加入了群聊」，再发一条就重复了。</div>
+        <div>点一条进那个活动的详情；左边带红条的是没看过的，进这一页就算看过了。右上角「设置」进第 6 组。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ F：提醒设置 + 没有位置 ============ -->
+<section data-s="f">
+  <h2><b>6</b>提醒设置，和不知道你在哪时的样子</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">活动提醒 · 设置 <small>从提醒列表右上角进</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">提醒设置</div><span style="width:34px"></span></div>
+        <div class="pad"><div class="wb"><div class="li"><div class="grow"><b style="font-size:15px">有新活动时提醒我</b><div class="t3" style="margin-top:3px">附近的异性发起了活动，给我发一条提醒</div></div><span class="switch on"></span></div></div></div>
+        <div class="lab">多远以内的活动推给我</div>
+        <div class="km"><span>5 km</span><span class="on">10 km</span><span>30 km</span><span>全城</span></div>
+        <div class="t3" style="padding:10px 22px 0;line-height:1.7">按你最近一次打开 App 时的位置算。不知道你在哪的时候，按你资料里的城市，同城的都推。</div>
+        <div class="lab" style="margin-top:18px">只要这些类型</div>
+        <div class="chips wrap"><span class="on">徒步</span><span class="on">露营</span><span>骑行</span><span class="on">飞盘</span><span>桌游</span><span class="on">聚餐</span><span>其他</span></div>
+        <div class="t3" style="padding:0 22px;line-height:1.7">一个都不选 = 什么类型都推。</div>
+        <div class="t3" style="padding:16px 22px 0;line-height:1.7">你参加的活动改了时间、被取消，不受这里的开关影响，一定会提醒。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>设置里你定的那一项</b>：多少公里内的活动推给我。四档 5 / 10 / 30 / 全城，默认 10 <span class="mine">我定的</span>；默认是开着提醒的 <span class="mine">我定的</span>。</div>
+        <div>「只要这些类型」是规划图里我加的 <span class="mine">我定的</span>，不要可以去掉。</div>
+        <div><b>入口换了地方</b> <span class="mine">我定的</span>：规划图写的是「我的 → 设置 → 活动提醒」，那要改原生的「我的」页。现在放在提醒列表的右上角和大厅的小铃铛里，原生不用动。</div>
+        <div>这些设置只管「新活动」那一种提醒，也<b>不影响列表</b>：「附近的」里同城的活动照样都看得到。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">相亲活动 · 不知道你在哪 <small>没开定位、或者第一次进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="tt"><span>旅行</span><span class="on">相亲活动</span><span class="city">成都 ▾<i data-ic="bell" data-s="19"></i></span></div>
+        <div class="sub2"><span class="on">附近的</span><span>我参加的</span><span>我发起的</span></div>
+        <div class="hint"><i data-ic="pin" data-s="15"></i><span>打开定位，能看到每个活动离你多远</span><b>打开 ›</b></div>
+        <div class="ev">
+          <div class="row r0"><span class="ty">徒步</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">周六 09:00</span></div>
+          <h4>龙泉山日出徒步，下山一起吃火锅</h4>
+          <div class="t2" style="margin-top:5px"><i data-ic="pin" data-s="12" style="vertical-align:-1px"></i> 龙泉驿区 · 龙泉驿地铁站 B 口</div>
+          <div class="row"><div class="me-av photo" style="width:26px;height:26px;background-image:url(img/f1.jpg);background-position:center 20%"></div><span class="t2">小林 发起</span><span class="grow"></span><span class="fee">AA</span></div>
+          <div class="row"><span class="t2" style="white-space:nowrap">男 2/4 · 女 3/4</span><div class="bar"><i style="width:62%"></i></div><span class="sbtn">参与</span></div>
+        </div>
+        <div class="ev" style="margin-bottom:0">
+          <div class="row r0"><span class="ty">露营</span><span class="grow"></span><span class="t2" style="color:var(--ink);font-weight:600">周日 14:00</span></div>
+          <h4>三岔湖露营，带了天幕和卡式炉</h4>
+          <div class="t2" style="margin-top:5px"><i data-ic="pin" data-s="12" style="vertical-align:-1px"></i> 简阳市 · 三岔湖景区</div>
+          <div class="row"><div class="me-av photo" style="width:26px;height:26px;background-image:url(img/p2.jpg)"></div><span class="t2">大周 发起</span><span class="grow"></span><span class="fee give">给女生 ¥50 / 人</span></div>
+        </div>
+        <div class="fab"><i data-ic="plus" data-s="18"></i>发起活动</div>
+        <div class="tabbar"><div class="tab">广场</div><div class="tab on">大厅</div><div class="tab"><div class="plus"><i data-ic="plus" data-s="18"></i></div></div><div class="tab">消息</div><div class="tab">我的</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>位置从哪来</b>：安卓、iOS 的 App 开着时本来就每分钟把位置报给服务器一次（以前做的，用来显示距离），直接用它。<b>浏览器里的网页版现在不报位置</b>，所以在浏览器里第一次进这个 tab 时问一次定位。</div>
+        <div><b>没有位置</b>（没给定位权限、或者拒绝了）：活动照样都看得到，只是卡片上不写「几 km」，顶上多一行提示。提醒按「同城都推」算。</div>
+        <div>距离是直线距离，不是路程；不到 1 km 的写「不到 1 km」。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ G：规则和要动的东西 ============ -->
+<section data-s="g">
+  <h2><b>7</b>规则，和这一步要动哪些东西（不是界面）</h2>
+  <div class="plan">
+    <div class="pc">
+      <h3><i>1</i>一个活动从头到尾</h3>
+      <div class="flow"><span class="st on">报名中</span><em>⇄</em><span class="st full">人齐了</span><em>→ 到开始时间 →</em><span class="st off">已结束</span></div>
+      <div class="flow"><span class="st on">报名中</span><em>→ 发起人取消 / 平台下架 →</em><span class="st no">已取消</span></div>
+      <ul>
+        <li><b>发布</b>：马上显示在「附近的」里（先发后审，你定的），同时建好活动群、推一次提醒。</li>
+        <li><b>到开始时间</b>（你定的）：从「附近的」里下掉，不能再报名，标「已结束」。群照常聊，<b>3 天后自动解散</b>（群聊那一步定的）。服务器是到点那一刻自己处理的，不是隔一会儿查一遍。</li>
+        <li><b>取消 / 下架</b>：群当场解散，报名的人收到提醒。</li>
+        <li>过去的活动一直留在「我参加的 / 我发起的」里，能点进去看，不能再操作。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>2</i>谁能发起、谁能参与</h3>
+      <ul>
+        <li><b>真人认证跟着后台开关走</b>（你定的）：开关开着，没认证的不能发起、不能参与；关着就不拦。现在开关是关着的。</li>
+        <li>除此之外不加别的门槛 <span class="mine">我定的</span>：规划图里我写过「填完基本情况才能发」，你选了跟着开关走，我理解成不另外卡，这一条去掉了。</li>
+        <li><b>男女都能发起、都能参与</b>，名额男女分开算。发起人占自己那一边的一个名额 <span class="mine">我定的</span>。</li>
+        <li><b>范围</b> <span class="mine">我定的</span>：开始时间要在 1 小时以后、30 天以内；男、女各 1～10 人；一个人同时最多 3 个还没开始的活动。</li>
+        <li><b>退出</b>：报名的人退群 = 不去了，名额空出来。被发起人移出群的人不能再报这个活动。</li>
+        <li>被封的账号发不了、报不了；它已经发起的活动自动下架 <span class="mine">我定的</span>。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>3</i>地点和距离（你定的：服务器上统一用高德）</h3>
+      <ul>
+        <li><b>发布时</b>：发起人说的地点文字 + 他所在的城市，服务器去高德查一次，列出最像的 3 个，<b>发起人自己点一个</b>；点中的那个点、所在的区和城市存在这个活动上。活动算哪个城市，按这个点。</li>
+        <li><b>都不对、或者高德用不了</b>：用发起人手机现在的位置当活动的位置 <span class="mine">我定的</span>。所以高德哪天不能用了，活动照样能发、照样有距离。</li>
+        <li><b>看列表时</b>：用「我的位置」和「活动的点」当场算直线距离，不用再问高德。</li>
+        <li><b>我的位置</b>：App 每分钟报一次的那个位置（现成的）；浏览器里问一次浏览器定位。</li>
+        <li>手机定位和高德用的坐标不是同一套，直接算会差几百米。服务器会先换算成同一套再算。</li>
+        <li><b>App 里不装任何地图</b>，iOS 的安装包里没有高德的东西。「看地图」是跳出去开手机自带的地图 App。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>4</i>新活动推给谁（你定的：只推异性）</h3>
+      <ul>
+        <li>发布成功的那一刻，给<b>同时满足</b>这几条的人各发一条提醒：和发起人性别不同；开着「有新活动时提醒我」；活动在他设的公里数以内（选「全城」或者不知道他在哪 = 和活动同一个城市）；类型是他要的；账号正常。</li>
+        <li><b>两个人互相点过「不再联系」的不推</b> <span class="mine">我定的</span>。</li>
+        <li><b>每人每天最多收 10 条「新活动」</b> <span class="mine">我定的</span>，超过的不再发（活动在列表里照样看得到）。</li>
+        <li>改了时间地点<b>不重新推一遍</b>，只通知已经报名的人。</li>
+        <li>App 开着：消息页那一行当场出现 / 红点加一。App 关着：下次打开才看到。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>5</i>数据怎么更新（你要求全部走 WebSocket）</h3>
+      <ul>
+        <li>页面第一次打开拉一次，之后都由服务器推，不做定时刷新；断线重连后补拉一次（和旅行是同一套）。</li>
+        <li><b>会推的</b>：这个城市有新活动、某个活动的报名人数变了、活动改了 / 取消了 / 到点结束了、提醒。</li>
+        <li>列表和详情的变化<b>只推给正停在「相亲活动」这些页面上的人</b>（和旅行排行榜的做法一样）；提醒推给该收到的人。</li>
+        <li>大厅已经有的下拉刷新、再点一次 tab 刷新，这个 tab 一样能用。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>6</i>先发后审：举报和下架</h3>
+      <ul>
+        <li><b>举报入口</b>：活动详情右上角「举报这个活动」；群里长按消息、群资料里「举报这个群」（现成的）。</li>
+        <li><b>下架</b>：平台核实后下架活动——群解散、发起人收到一条带原因的提醒、报名的人收到「活动取消了」。</li>
+        <li><b>平台这边在哪操作</b>：网页后台是你定的最后做（电脑上用的那一套）。在它做出来之前，举报和下架<b>先用接口 + 我写的脚本</b>，你说一声我来下架。后台做的时候加「活动」这一栏。</li>
+        <li>发布时不做人工审核。AI 聊着发的，AI 会拒绝收费、推销、明显违规的内容；<b>用表单发的没有这一道</b>，只靠举报。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>7</i>「发起人给参与的人钱」：照你定的画了，三件事再说一遍</h3>
+      <ul>
+        <li><b>界面上的写法</b> <span class="mine">我定的</span>：你说的是「服务费」，我写成了「给参与的人钱 / 给女生 ¥50」。「服务费」字面上是「花钱买服务」，在相亲 App 里花钱买异性到场，最容易被看成原来心之音的陪玩那一类。写成发起人自愿给的路费、餐费，是同一件事，但不带「买服务」的意思。</li>
+        <li><b>App 不经手</b>（你定的）：没有付款按钮、不走牵豆、平台不抽成、不担保。弹层里写明「没给到平台也追不回来」。</li>
+        <li><b>还是有风险</b>：审核员在活动卡上看得到「给女生 ¥50」。这个苹果账号有过一次 5.6 的记录。具体会不会被问、哪一条，我没查条文，说不准。<span class="tbd">待定</span> 送审那一版要不要带着这一项，到送审前你再定一次；代码上我把它做成「费用的一种」，要拿掉只改一处。</li>
+        <li>金额上限 200 元 / 人、只能整数 <span class="mine">我定的</span>。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>8</i>高德的 Key：已经申请、试过了；上架前还有一件事要定</h3>
+      <ul>
+        <li><b>我们只用高德做一件事</b>：把集合地点的文字查成坐标。定位用的是手机自己的，算距离是我们服务器自己算，「看地图」是跳出去开地图 App，这三样不要 Key、不花钱。</li>
+        <li><b>Key 你 11-29 申请了</b>（「Web 服务」类型，只在服务器上用）。我在这台电脑上拿它试了 13 个成都的地点：能用，一次 0.3 秒；真有的地方（地铁口、商场、景区、茶馆）查得准。<b>从测试服务器上查还没试过。</b></li>
+        <li><b>试出来的两个毛病</b>，所以界面改成了「列 3 个让发起人自己点」：编一个不存在的地方它也给结果；同名的很多（「万达广场」有 800 个结果）。</li>
+        <li><b>收费的事</b>：高德 2024 年 7 月起的规矩是，公司商用要买「技术服务许可」（基础版 5 万元 / 年）；没买的 Key 官方说「仅供短期、少量的测试」。现在开发测试用它没问题。<span class="tbd">待定</span> <b>上架前你定一次</b>：买、不买继续用、还是换成免费的天地图（国家官方的地图平台，查得准不准我还没试）。</li>
+        <li><b>不管怎么定，功能都不会断</b>：查地点那一段我写成能换的（换天地图只改配置）；高德用不了时自动退回「发起人手机的位置」。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>9</i>这一步要动的东西（开工前照例先问你）</h3>
+      <ul>
+        <li><b>改表（只加不改，先备份）</b>：新表「活动」「报名记录」；用户表加 3 列——要不要活动提醒、多少公里、要哪些类型。提醒用现成的通知表，不用改。</li>
+        <li><b>服务器配置</b>：加一项高德 Key。</li>
+        <li><b>后端</b>：活动的发布 / 修改 / 取消 / 列表 / 详情 / 参与、查地点、AI 认活动、发提醒、到点结束；后台接口：活动列表、下架。顺手改线路群解散那行字（你定的）。</li>
+        <li><b>网页</b>：大厅的「相亲活动」、活动详情、发起活动（AI 聊 + 表单）、提醒列表、提醒设置；消息页多一行；群聊页顶上的活动卡。</li>
+        <li><b>原生只补四处</b>：消息页多一行「活动提醒」；群聊页顶上的活动卡；底部「消息」的未读数把提醒算进去；「看地图」跳到苹果地图 / 高德。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>?</i>这一版不做的，和要你知道的</h3>
+      <ul>
+        <li><b>不做</b>：手机推送（第 4 步）、活动的封面图 / 照片、活动结束后互相评价、签到、候补排队、把活动转给别人办、在 App 里付任何钱。</li>
+        <li><b>线下见面的安全</b>：陌生人线下见面，平台的底线是能举报、能下架、协议里写清「活动由用户自行组织，平台不组织不担保」。<b>用户协议还没加群聊、旅行、活动的条款</b>，这一步做完要补，补完最好找律师看一眼。</li>
+        <li>真人认证的开关现在是关着的，所以<b>现在没认证的人也能发起活动、约陌生人线下见面</b>。这是你定的做法；上线前这个开关开不开，建议到时候再想一次。</li>
+        <li><b>送审</b>：「相亲活动」这个 tab 送审时要有真的活动，不能是空的；审核员也会试着发一个。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script src="common.js"></script>
+</body>
+</html>

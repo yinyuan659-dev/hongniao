@@ -70,7 +70,9 @@ export function CityPickerSheet({ current, onClose, onSelect }: {
     <div className="mask bottom" onClick={onClose}>
       <div
         className="sheet"
-        style={{ padding: 0, height: '78vh', display: 'flex', flexDirection: 'column', position: 'relative' }}
+        // 高度按外面那层遮罩（铺满整屏）的 70% 算，不用 vh：安卓 App 大厅那个内嵌网页里 vh 算出来是 0（大厅的「相亲活动」要在那里选城市）。
+        // 原来写的是 78vh，被 .sheet 的 max-height: 70vh 压着，实际一直是 70vh；这里把 max-height 也换掉
+        style={{ padding: 0, height: '70%', maxHeight: '70%', display: 'flex', flexDirection: 'column', position: 'relative' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row" style={{ padding: '16px 16px 10px' }}>

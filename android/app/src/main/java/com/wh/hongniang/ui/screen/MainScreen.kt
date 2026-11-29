@@ -45,14 +45,15 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     val startScan = rememberQrScan(onNav)
 
-    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人；消息到达、喜欢相关的事有变化时实时刷新
+    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人 + 没看的活动提醒；消息到达、喜欢相关的事有变化、来了活动提醒时实时刷新
     fun refreshUnread() {
         scope.launch {
             runCatching {
                 val convs = com.wh.hongniang.net.Api.getList<ConversationItem>("/im/conversations")
                 val likes = runCatching { com.wh.hongniang.net.Api.getObj<MatchSummary>("/match/summary").likedMeNew }.getOrDefault(0)
+                val notices = runCatching { com.wh.hongniang.net.Api.getObj<EventNoticeSummary>("/event/notices/summary").unread }.getOrDefault(0)
                 // 开了免打扰的群不算
-                unreadTotal = convs.sumOf { if (it.muted) 0 else it.unread } + likes
+                unreadTotal = convs.sumOf { if (it.muted) 0 else it.unread } + likes + notices
             }
         }
     }
@@ -64,8 +65,8 @@ fun MainScreen(
     DisposableEffect(Unit) {
         val remove = com.wh.hongniang.net.WsClient.addListener { frame ->
             val op = (frame["op"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-            // conv_refresh：消息列表有变化（群的免打扰开关、进群退群…）；ws_reopen：断线后重新连上，补拉一次
-            if (op == "msg" || op == "conv_refresh" || op == "ws_reopen") refreshUnread()
+            // conv_refresh：消息列表有变化（群的免打扰开关、进群退群、活动提醒看过了…）；ws_reopen：断线后重新连上，补拉一次；再就是来了一条活动提醒
+            if (op == "msg" || op == "conv_refresh" || op == "ws_reopen" || isEventNotice(frame)) refreshUnread()
         }
         onDispose { remove() }
     }

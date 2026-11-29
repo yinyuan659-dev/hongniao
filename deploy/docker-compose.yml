@@ -79,6 +79,9 @@ services:
       KYC_ALIYUN_ACCESS_KEY_ID: ${KYC_ALIYUN_ACCESS_KEY_ID:-}
       KYC_ALIYUN_ACCESS_KEY_SECRET: ${KYC_ALIYUN_ACCESS_KEY_SECRET:-}
       KYC_ALIYUN_SCENE_ID: ${KYC_ALIYUN_SCENE_ID:-}
+      # 相亲活动：把「集合地点」的文字查成地图上的点。amap = 高德「Web 服务」Key；off = 不查（活动用发起人手机的位置，照样能发）
+      GEO_PROVIDER: ${GEO_PROVIDER:-amap}
+      AMAP_KEY: ${AMAP_KEY:-}
       SRS_SERVER: ${SRS_SERVER:-}
       SRS_API: ${SRS_API:-}
 

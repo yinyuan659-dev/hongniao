@@ -67,10 +67,11 @@ def main():
                 tabs = F.locator('.tp-tt span').all_inner_texts()
                 ok(tabs == ['旅行', '相亲活动'] and 'on' in (F.locator('.tp-tt span').first.get_attribute('class') or ''), '大厅顶上是两个 tab「旅行 / 相亲活动」，默认停在旅行', tabs)
                 ok(visible(F, '还没有领队发布线路') and F.locator('[data-act="leaderboard"]').count() == 0, '还没有领队：一句「还没有领队发布线路」，没有排行榜入口')
+                # 「相亲活动」2026-11-29 起有内容了（它自己的实测在 event_web_test.py），这里只看 tab 记不记得住
                 F.locator('.tp-tt [data-tab="event"]').click()
-                ok(visible(F, '相亲活动即将开放'), '点「相亲活动」：即将开放')
+                ok(visible(F, '附近的') and F.locator('.ev-sub span').count() == 3, '点「相亲活动」：三个小标签')
                 go(F, '#/chat'); go(F, '#/hall')
-                ok(visible(F, '相亲活动即将开放'), '去别的页再回来，还停在「相亲活动」（记住了）')
+                ok(F.locator('.ev-sub span').count() == 3, '去别的页再回来，还停在「相亲活动」（记住了）')
                 F.locator('.tp-tt [data-tab="trip"]').click()
                 ok(visible(F, '还没有领队发布线路'), '点回「旅行」')
                 shot(F, 'trip-web-1-hall-empty.png')

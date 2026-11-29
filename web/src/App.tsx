@@ -10,6 +10,8 @@ import { PlazaPage } from './pages/Plaza';
 import { HallPage, TripPage } from './pages/Hall';
 import { LeaderboardPage, LeaderPage, TripDetailPage } from './pages/Trip';
 import { LeaderHomePage, LeaderOrdersPage, LeaderPublishPage, LeaderTripPage } from './pages/Leader';
+import { EventDetailPage, EventNoticesPage, EventSettingsPage } from './pages/Event';
+import { EventEditPage, EventPublishPage } from './pages/EventPublish';
 import { ChatListPage } from './pages/ChatList';
 import { ChatRoomPage } from './pages/ChatRoom';
 import { GroupInfoPage } from './pages/GroupInfo';
@@ -45,22 +47,26 @@ function Shell() {
 
   useEffect(() => {
     wsManager.connect();
-    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人
+    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人 + 没看的活动提醒
     const load = () =>
       Promise.all([
         api<any[]>('/im/conversations').then((list) => list.reduce((s, c) => s + (c.muted ? 0 : c.unread ?? 0), 0)),
         api<{ likedMeNew: number }>('/match/summary').then((s) => s.likedMeNew).catch(() => 0),
-      ]).then(([msgs, likes]) => setUnread(msgs + likes)).catch(() => {});
+        api<{ unread: number }>('/event/notices/summary').then((s) => s.unread).catch(() => 0),
+      ]).then(([msgs, likes, notices]) => setUnread(msgs + likes + notices)).catch(() => {});
     load();
     return wsManager.on((frame) => {
-      // conv_refresh：会话列表有变化（群里进出、免打扰、解散…）；ws_reopen：断线后重新连上，补拉一次
+      // conv_refresh：会话列表有变化（群里进出、免打扰、解散、活动提醒看过了…）；ws_reopen：断线后重新连上，补拉一次
       if (frame.op === 'msg' || frame.op === 'match' || frame.op === 'conv_refresh' || frame.op === 'ws_reopen') load();
-      // 动态被评论 / 评论被回复：顶部弹一条提示
       if (frame.op === 'notify') {
         const d = frame.data ?? {};
-        const text = frame.event === 'comment_reply'
-          ? t('moments.notifyReply', { from: d.from, preview: d.preview })
-          : t('moments.notifyComment', { from: d.from, preview: d.preview });
+        // 活动提醒（新活动、我参加的活动改了 / 取消了、我发起的被下架了）：数字加上去，顶部弹一条
+        if (frame.event === 'event') load();
+        // 其余是动态被评论 / 评论被回复
+        const text = frame.event === 'event' ? `活动提醒：${d.body ?? d.title ?? ''}`
+          : frame.event === 'comment_reply'
+            ? t('moments.notifyReply', { from: d.from, preview: d.preview })
+            : t('moments.notifyComment', { from: d.from, preview: d.preview });
         setToast(text);
         setTimeout(() => setToast(''), 3000);
       }
@@ -210,6 +216,12 @@ export function App() {
         <Route path="/leader/publish" element={<LeaderPublishPage />} />
         <Route path="/leader/trip/:id" element={<LeaderTripPage />} />
         <Route path="/leader/trip/:id/orders" element={<LeaderOrdersPage />} />
+        {/* 同城相亲活动（样稿 design/15-event.html）：发起活动、活动提醒、提醒设置、活动详情、发起人改时间地点说明 */}
+        <Route path="/event/new" element={<EventPublishPage />} />
+        <Route path="/event/notices" element={<EventNoticesPage />} />
+        <Route path="/event/settings" element={<EventSettingsPage />} />
+        <Route path="/event/:id" element={<EventDetailPage />} />
+        <Route path="/event/:id/edit" element={<EventEditPage />} />
         <Route path="/publish" element={<PublishPage />} />
         <Route path="/my-moments" element={<MyMomentsPage />} />
         <Route path="/moment/:id" element={<MomentDetailPage />} />
