@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './auth.dto';
 import { browserLabel, DeviceService } from './device.service';
+import { assertText } from '../common/badwords';
 
 @Injectable()
 export class AuthService {
@@ -39,6 +40,8 @@ export class AuthService {
       if (exists.status !== 0) throw new BadRequestException('账号已被封禁');
       return { registered: true, token: this.sign(exists.id, dev.did), did: dev.did.toString(), user: this.toProfile(exists), inviter: null };
     }
+    // 昵称过一遍违法有害词、不能冒充平台（见 common/badwords.ts）
+    await assertText(this.prisma, 'nickname', dto.nickname);
     // 这台设备以前注册过的号已经不归它了（被移除、或并号后作废）：把旧号上的设备号让出来，才能建新号
     await this.devices.release(dto.deviceId);
 

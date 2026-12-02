@@ -7,6 +7,7 @@ import { WatchRegistry } from '../im/watch.registry';
 import { GroupChange, GroupService } from '../im/group.service';
 import { assertKyc } from '../common/kyc-gate';
 import { spamReason } from '../common/spam-filter';
+import { checkText } from '../common/badwords';
 import { EVENT_AI_PROMPT, eventAiInput } from './event.prompt';
 import { PlaceService, cityOf, distanceKm, wgsToGcj } from './place.service';
 
@@ -116,6 +117,8 @@ function assertClean(...parts: string[]) {
   if (CONTACT.test(all)) throw new BadRequestException('活动里不能留联系方式，进群以后再说');
   const why = spamReason(all);
   if (why) throw new BadRequestException('活动内容里有不能发的词，改一下再发');
+  // 违法有害词（全站同一份词表，见 common/badwords.ts）；命中了操作日志里会记一条 block.event
+  checkText('event', all);
 }
 
 /** 检查发起人填的内容；不对就报错，对了返回整理好的 */

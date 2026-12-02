@@ -9,7 +9,7 @@
 const GAMBLING = /担保|充提|飞投|博彩|棋牌|娱乐城|开户|USDT|\.COM\b|\.VIP\b|加微|赌|下注|返水|上分|代理招募|一手盘|菠菜/i;
 
 /** 色情招嫖：命中一个就算（在抹平后的文字上匹配）。「白嫖」是常见口语，不算 */
-const SEX_TRADE = /外围(?!赛|设备|设施|防线|墙|区域|环境)|伴游|包养|楼凤|援交|约炮|一夜情|卖淫|(?<!白)嫖|招妓|色情服务|性服务|上门服务|裸聊|莞式|兼职妹|学生妹|处女包|全套服务|特殊服务|会员制门槛|过滤口嗨|高端外围|小姐上门|妹子上门|上门按摩|escort|sugar(daddy|baby|dating)|callgirl|prostitut|incall|outcall|onlyfans/i;
+export const SEX_TRADE = /外围(?!赛|设备|设施|防线|墙|区域|环境)|伴游|包养|楼凤|援交|约炮|一夜情|卖淫|(?<!白)嫖|招妓|色情服务|性服务|上门服务|裸聊|莞式|兼职妹|学生妹|处女包|全套服务|特殊服务|会员制门槛|过滤口嗨|高端外围|小姐上门|妹子上门|上门按摩|escort|sugar(daddy|baby|dating)|callgirl|prostitut|incall|outcall|onlyfans/i;
 
 /** 招嫖广告里罗列的「女性类型」：出现 4 种及以上基本就是菜单 */
 const GIRL_TYPES = ['模特', '空姐', '网红', '学生', '萝莉', '教师', '护士', '少妇', '御姐', '人妻', '熟女', '嫩模', '女大', '学妹', '外籍', '混血'];
@@ -35,12 +35,12 @@ const CITIES = [
 ];
 
 /** 统一成可比较的形态：全角转半角、小写、去零宽字符 */
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return (text ?? '').normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff]/g, '');
 }
 
 /** 再抹掉空白、分隔符、emoji，防「外•围」「伴 游」「外🔥围」拆字 */
-function compact(norm: string): string {
+export function compact(norm: string): string {
   return norm.replace(/[\s•·・.,，。、|_\-~*'"“”‘’!！?？:：;；()（）【】\[\]#]+/g, '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{20E3}\u{1F1E6}-\u{1F1FF}]/gu, '');
 }
 

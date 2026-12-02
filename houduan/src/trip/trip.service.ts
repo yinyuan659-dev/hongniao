@@ -6,6 +6,7 @@ import { ConnectionRegistry } from '../im/connection.registry';
 import { WatchRegistry } from '../im/watch.registry';
 import { GroupService } from '../im/group.service';
 import { assertKyc } from '../common/kyc-gate';
+import { assertText, checkText } from '../common/badwords';
 import { TRIP_AI_PROMPT, tripAiInput } from './trip.prompt';
 
 /**
@@ -82,6 +83,8 @@ export function cleanFields(dto: any, opts: { day?: string } = {}): TripFields {
   if (!(f.price >= 0 && f.price <= 999_999)) throw new BadRequestException('价格填 0～999999 元');
   if (f.itinerary.length < 4) throw new BadRequestException('请填写行程');
   if (f.feeNote.length < 4) throw new BadRequestException('请写清楚费用包含什么、不包含什么');
+  // 违法有害词（见 common/badwords.ts）：线路还要过平台审核，这里先拦掉明显的
+  checkText('trip', f.title, f.gatherPlace, f.itinerary, f.feeNote);
   return f;
 }
 function cleanQuota(v: unknown): number {
@@ -460,6 +463,7 @@ export class TripService {
     const u = await this.assertLeader(userId);
     const intro = text(raw, 200);
     if (intro.length > INTRO_MAX) throw new BadRequestException(`介绍最多 ${INTRO_MAX} 个字`);
+    await assertText(this.prisma, 'intro', intro);
     const pending = intro === u.leaderIntro ? null : intro;
     await this.prisma.user.update({ where: { id: userId }, data: { leaderIntroPending: pending } });
     return { intro: u.leaderIntro, introPending: pending };

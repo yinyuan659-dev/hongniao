@@ -15,6 +15,8 @@ import { EventService } from '../event/event.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { getMatchConfig, setMatchConfig } from '../common/chat-gate';
 import { getKycRequired, setKycRequired } from '../common/kyc-gate';
+import { OpLogService } from '../common/op-log';
+import { BUILTIN_GROUPS, getExtraWords, setExtraWords } from '../common/badwords';
 import { beans, getVideoPriceMicro, setVideoPrice } from '../common/video-fee';
 
 @Controller('admin')
@@ -31,6 +33,7 @@ export class AdminController {
     private readonly trips: TripService,
     private readonly events: EventService,
     private readonly prisma: PrismaService,
+    private readonly opLog: OpLogService,
   ) {}
 
   // ---------- 举报（聊天消息长按举报） ----------
@@ -253,6 +256,32 @@ export class AdminController {
   @UseGuards(AdminGuard)
   async setKycConfig(@Body() body: { required?: boolean }) {
     return { required: await setKycRequired(this.prisma, !!body?.required) };
+  }
+
+  // ---------- 操作日志、违法有害词（2026-12-02，见 common/op-log.ts、common/badwords.ts） ----------
+
+  /**
+   * 查操作日志：user = 6 位短号或用户 id，ip = 来源地址，action = 操作类型的开头（例如 block. 只看被词过滤拦下的、ws. 只看聊天连接和发消息），
+   * 从新到旧，beforeId 翻页，size 最多 200。每条有账号、登录设备行号、时间、操作、对象、结果、来源地址和端口、服务器地址、客户端。
+   */
+  @Get('op-logs')
+  @UseGuards(AdminGuard)
+  opLogs(@Query('user') user?: string, @Query('ip') ip?: string, @Query('action') action?: string, @Query('beforeId') beforeId?: string, @Query('size') size?: string) {
+    return this.opLog.adminList({ user, ip, action, beforeId, size: size ? Number(size) : undefined });
+  }
+
+  /** 平台追加的违法有害词（内置的词表在代码里，不从这里吐出去，只给个类别数） */
+  @Get('badwords')
+  @UseGuards(AdminGuard)
+  async badwords() {
+    return { builtinGroups: BUILTIN_GROUPS, extra: await getExtraWords(this.prisma) };
+  }
+
+  /** 整份替换平台追加的词：{ extra: string[] }（也可以是一行一个的字符串）。每个 2～30 个字，最多 2000 个；最多 60 秒生效 */
+  @Put('badwords')
+  @UseGuards(AdminGuard)
+  async setBadwords(@Body() body: { extra?: unknown }) {
+    return { builtinGroups: BUILTIN_GROUPS, extra: await setExtraWords(this.prisma, body?.extra ?? []) };
   }
 
   // ---------- 用户 ----------

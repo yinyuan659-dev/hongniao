@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { ConnectionRegistry } from './connection.registry';
 import { MessagePayload } from './im.types';
+import { assertText } from '../common/badwords';
 
 /**
  * 群聊（用户 2026-11-27 定的，样稿 design/12-group.html）。照原项目的群搬回来，按相亲 App 收紧了：
@@ -358,6 +359,9 @@ export class GroupService implements OnModuleInit, OnModuleDestroy {
       if (notice !== group.notice) data.notice = notice;
     }
     if (data.name === undefined && data.notice === undefined) return this.view(operatorId, groupId);
+    // 群名、群公告过一遍违法有害词；群名不能冒充平台（见 common/badwords.ts）
+    await assertText(this.prisma, 'group', data.name);
+    await assertText(this.prisma, 'comment', data.notice);
     const next = await this.prisma.chatGroup.update({ where: { id: groupId }, data });
     if (data.name !== undefined) await this.sysMessage(next, operatorId, 'rename', `群主把群名改成了「${data.name}」`);
     if (data.notice !== undefined) await this.sysMessage(next, operatorId, 'notice', data.notice ? '群主更新了群公告' : '群主清空了群公告');

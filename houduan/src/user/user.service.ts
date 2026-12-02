@@ -5,6 +5,7 @@ import { ConnectionRegistry } from '../im/connection.registry';
 import { UpdateProfileDto } from './user.dto';
 import { HnService } from '../hn/hn.service';
 import { profileDone } from '../common/need-profile';
+import { assertText } from '../common/badwords';
 
 /** 18 位身份证号校验（GB 11643-1999 校验位算法），无需第三方接口 */
 export function validIdCard(id: string): boolean {
@@ -90,6 +91,9 @@ export class UserService {
   }
 
   async updateProfile(userId: bigint, dto: UpdateProfileDto) {
+    // 昵称、签名过一遍违法有害词；昵称不能冒充平台（见 common/badwords.ts）
+    if (dto.nickname !== undefined) await assertText(this.prisma, 'nickname', dto.nickname);
+    if (dto.signature !== undefined) await assertText(this.prisma, 'signature', dto.signature);
     const user = await this.prisma.user.update({ where: { id: userId }, data: { ...dto } });
     return this.auth.toProfile(user);
   }

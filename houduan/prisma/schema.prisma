@@ -1008,3 +1008,33 @@ model Report {
   @@index([reporterId, targetType, targetId])
   @@map("report")
 }
+
+/// 操作日志（2026-12-02）：谁、什么时候、做了什么、从哪个地址和端口来、用的什么客户端。不记内容。
+/// 写的地方和规矩见 src/common/op-log.ts；不自动删（网络日志留存不少于六个月）。
+model OpLog {
+  id        BigInt   @id @default(autoincrement())
+  /// 账号；没登录时的操作（注册被拒、后台登录…）是空
+  userId    BigInt?  @map("user_id")
+  /// 登录设备表 user_device 里的行号（令牌里带的），没有就是 0
+  deviceRow BigInt   @default(0) @map("device_row")
+  /// 操作类型：接口是「POST /api/moment」这种（方法 + 路由）；WebSocket 是 ws.connect / ws.close / ws.send；被词过滤拦下的是 block.场景
+  action    String   @db.VarChar(80)
+  /// 操作的对象（路由上的编号、会话和消息类型、命中的词…），不是内容
+  detail    String   @default("") @db.VarChar(200)
+  /// 结果：接口是状态码（200 成功）；WebSocket 0 = 成功
+  status    Int      @default(0)
+  /// 来源地址
+  ip        String   @default("") @db.VarChar(64)
+  /// 来源端口
+  port      Int      @default(0)
+  /// 目标地址（服务器地址:端口）
+  dst       String   @default("") @db.VarChar(64)
+  /// 客户端特征（User-Agent：App 带系统和机型，浏览器带浏览器和系统）
+  ua        String   @default("") @db.VarChar(300)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, id])
+  @@index([ip, id])
+  @@index([createdAt])
+  @@map("op_log")
+}

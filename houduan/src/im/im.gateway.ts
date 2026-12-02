@@ -16,6 +16,8 @@ import { NEED_KYC_CODE, NeedKycException } from '../common/kyc-gate';
 import { ChatGateException } from '../common/chat-gate';
 import { GroupGateException } from './group.service';
 import { WatchRegistry } from './watch.registry';
+import { NetInfo, netOf, OpLogService } from '../common/op-log';
+import { BadWordException } from '../common/badwords';
 
 @WebSocketGateway({ path: '/ws', maxPayload: 128 * 1024 })
 export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -25,6 +27,8 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly socketLang = new WeakMap<WebSocket, string | null>();
   /** 每连接帧率窗口：秒级时间戳 + 该秒内帧数 */
   private readonly frameRate = new WeakMap<WebSocket, { sec: number; count: number }>();
+  /** 这条连接是从哪来的（来源地址、端口、客户端）和用的哪台登录设备：写操作日志用，见 common/op-log.ts */
+  private readonly socketNet = new WeakMap<WebSocket, NetInfo & { deviceRow: bigint | null }>();
 
   private static readonly MAX_CONN_PER_USER = 8;
   private static readonly MAX_FRAMES_PER_SEC = 25;
@@ -35,6 +39,7 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly registry: ConnectionRegistry,
     private readonly im: ImService,
     private readonly watch: WatchRegistry,
+    private readonly opLog: OpLogService,
   ) {}
 
   async handleConnection(ws: WebSocket, req: IncomingMessage) {
@@ -64,6 +69,9 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     this.socketUser.set(ws, userId);
     this.socketLang.set(ws, langOf(url.searchParams.get('lang') ?? undefined));
+    const net = { ...netOf(req), deviceRow: /^\d+$/.test(did) ? BigInt(did) : null };
+    this.socketNet.set(ws, net);
+    this.opLog.write({ ...net, userId, action: 'ws.connect' });
     await this.registry.register(userId, ws, did || undefined);
 
     ws.on('message', (raw: Buffer) => this.onFrame(ws, userId, raw));
@@ -72,6 +80,7 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleDisconnect(ws: WebSocket) {
     const userId = this.socketUser.get(ws);
     if (userId !== undefined) {
+      this.opLog.write({ ...this.socketNet.get(ws), userId, action: 'ws.close' });
       this.watch.drop(ws, userId);
       await this.registry.unregister(userId, ws);
     }
@@ -108,6 +117,8 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
           if (!f.targetId || !f.msgType || typeof f.content !== 'string') return;
           if (f.content.length > ImGateway.MAX_CONTENT_LEN) return;
           const payload = await this.im.sendMessage(userId, f);
+          // 操作日志：发了一条消息（哪个会话、发给谁 / 哪个群、什么类型；内容在 message 表里，这里不记）
+          this.opLog.write({ ...this.socketNet.get(ws), userId, action: 'ws.send', detail: `conv=${payload.conversationId} ${Number(f.convType) === 2 ? 'group' : 'to'}=${f.targetId} type=${f.msgType} msg=${payload.id}` });
           ws.send(
             JSON.stringify({
               op: 'ack',
@@ -131,6 +142,12 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
           break;
       }
     } catch (e: any) {
+      // 操作日志：没发出去的消息也记一条（被词过滤拦下的记成 block.message，带命中的词；别的记被拒的原因）
+      if (frame?.op === 'send') {
+        const to = `${Number(frame.convType) === 2 ? 'group' : 'to'}=${String(frame.targetId ?? '').slice(0, 20)} type=${String(frame.msgType ?? '').slice(0, 10)}`;
+        if (e instanceof BadWordException) this.opLog.write({ ...this.socketNet.get(ws), userId, action: 'block.message', detail: `${e.why} ← ${to}`, status: 400 });
+        else this.opLog.write({ ...this.socketNet.get(ws), userId, action: 'ws.send', detail: `${to} 被拒：${String(e?.message ?? '').slice(0, 60)}`, status: typeof e?.getStatus === 'function' ? e.getStatus() : 500 });
+      }
       ws.send(JSON.stringify({
         op: 'error',
         tempId: frame?.tempId,

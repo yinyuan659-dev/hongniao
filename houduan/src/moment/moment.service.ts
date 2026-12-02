@@ -5,6 +5,7 @@ import { ConnectionRegistry } from '../im/connection.registry';
 import { IntimacyService } from '../intimacy/intimacy.service';
 import { CommentDto, PublishMomentDto } from './moment.dto';
 import { assertKyc } from '../common/kyc-gate';
+import { assertText } from '../common/badwords';
 
 @Injectable()
 export class MomentService {
@@ -25,6 +26,8 @@ export class MomentService {
     }
     if (dto.type === 2 && !dto.videoUrl) throw new BadRequestException('请上传视频');
     if ((dto.images?.length ?? 0) > 9) throw new BadRequestException('最多 9 张图片');
+    // 文字过一遍违法有害词（见 common/badwords.ts）
+    await assertText(this.prisma, 'moment', dto.content);
 
     return this.prisma.moment.create({
       data: {
@@ -269,6 +272,7 @@ export class MomentService {
     await assertKyc(this.prisma, userId);
     const content = dto.content?.trim() ?? '';
     if (!content && !dto.imageUrl) throw new BadRequestException('评论不能为空');
+    await assertText(this.prisma, 'comment', content);
 
     let replyToUserId: bigint | null = null;
     if (dto.replyToId) {

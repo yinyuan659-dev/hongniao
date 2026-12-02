@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { RateLimitGuard } from './common/rate-limit.guard';
+import { OpLogInterceptor, OpLogModule } from './common/op-log';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { AuthModule } from './auth/auth.module';
@@ -30,6 +31,7 @@ import { EventModule } from './event/event.module';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     RedisModule,
+    OpLogModule,
     SrsModule,
     AuthModule,
     UserModule,
@@ -51,6 +53,10 @@ import { EventModule } from './event/event.module';
     TripModule,
     EventModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    // 操作日志：所有会改东西的接口都记一条（谁、什么时候、做了什么、从哪来），见 common/op-log.ts
+    { provide: APP_INTERCEPTOR, useClass: OpLogInterceptor },
+  ],
 })
 export class AppModule {}

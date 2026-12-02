@@ -115,11 +115,11 @@ export class CallService implements OnModuleInit, OnModuleDestroy {
     ]);
     if (!callee || callee.status !== 0) throw new NotFoundException('对方不存在');
     if (!caller || caller.gender === callee.gender) throw new ForbiddenException('无法呼叫该用户');
+    // 做过真人认证才能打语音、视频（后台「必须先认证」开关打开时才拦），见 common/kyc-gate.ts。语音是 2026-12-02 加上的
+    await assertKyc(this.prisma, callerId);
     if (type === 2) {
       // 视频见面：要互相喜欢（后台开关 videoNeedLike，关掉后不要求，测试用），见 common/chat-gate.ts
       await assertCanVideo(this.prisma, callerId, calleeId);
-      // 做过实人认证才能视频（后台开关控制，默认关），见 common/kyc-gate.ts
-      await assertKyc(this.prisma, callerId);
       // 视频见面默认关闭，双方都打开才能打
       if (!caller.allowVideo) throw new BadRequestException('你还没有打开视频见面，请先到「我的」里打开');
       if (!callee.allowVideo) throw new BadRequestException('对方没有打开视频见面');

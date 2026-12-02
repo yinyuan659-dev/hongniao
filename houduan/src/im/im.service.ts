@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../prisma/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { assertCanChat } from '../common/chat-gate';
+import { assertKyc } from '../common/kyc-gate';
+import { assertText } from '../common/badwords';
 import { ConnectionRegistry } from './connection.registry';
 import { IntimacyService } from '../intimacy/intimacy.service';
 import { MessagePayload, ReactionView, ReplyPreview, SendFrame } from './im.types';
@@ -56,6 +58,10 @@ export class ImService {
     if (!SEND_TYPES.has(frame.msgType)) throw new BadRequestException('这种消息不能直接发送');
     const sender = await this.prisma.user.findUnique({ where: { id: senderId } });
     if (!sender || sender.status !== 0) throw new ForbiddenException('账号异常');
+    // 做过真人认证才能发消息（单聊、群聊都算；后台「必须先认证」开关打开时才拦，见 common/kyc-gate.ts）。2026-12-02 用户定：一对一聊天和语音也要
+    await assertKyc(this.prisma, senderId);
+    // 文字消息过一遍违法有害词（见 common/badwords.ts）；命中就不存、不发
+    if (frame.msgType === 'text') await assertText(this.prisma, 'message', frame.content);
     if (frame.msgType === 'file') frame = { ...frame, content: sanitizeFile(frame.content) };
 
     return convType === 2 ? this.sendGroup(sender, BigInt(frame.targetId), frame) : this.sendSingle(sender, BigInt(frame.targetId), frame);
@@ -100,8 +106,9 @@ export class ImService {
     if (peerId === sender.id) throw new BadRequestException('不能给自己发消息');
     const peer = await this.prisma.user.findUnique({ where: { id: peerId } });
     if (!peer || peer.status !== 0) throw new NotFoundException('对方不存在');
-    // 发消息全部放开（用户 2026-11-27 定）：不要互相喜欢、不要实人认证、不要先填完基本情况，条数不限。
-    // 唯一拦的是有一方点过「不合适，不再联系」（chat_ended），见 common/chat-gate.ts。转发也是走这里发出去的，同样只受这一条限制。
+    // 发消息放开（用户 2026-11-27 定）：不要互相喜欢、不要先填完基本情况，条数不限。
+    // 这里拦的是有一方点过「不合适，不再联系」（chat_ended），见 common/chat-gate.ts；真人认证在上面 sendMessage 里查（2026-12-02 起，跟着后台开关）。
+    // 转发也是走这里发出去的，受同样的限制。
     await assertCanChat(this.prisma, sender.id, peerId);
 
     const conv = await this.getOrCreateSingleConversation(sender.id, peerId);
