@@ -136,24 +136,33 @@ function EmbedHallPage() {
   );
 }
 
-function Boot() {
+/**
+ * 进门：这台设备挂在哪个账号下就登录哪个。
+ * 不认识这台设备时：浏览器里直接打开首页（`/`）的，去介绍页 `welcome.html`（静态网页，在 `web/public/`；
+ * 第一次来的访客在 `index.html` 最前面那段小脚本里就已经被带过去了，走不到这里）；
+ * 从介绍页点「进入网页版」、从「重新进入」页过来的（`/start`，`direct`），和 App 里的，去注册页，那里可以「刷脸找回」。
+ */
+function Boot({ direct = false }: { direct?: boolean }) {
   const nav = useNavigate();
   const setUser = useApp((s) => s.setUser);
 
   useEffect(() => {
+    const unknown = () => {
+      if (direct || inNativeApp() || isEmbedSession()) nav('/register', { replace: true });
+      else location.replace('/welcome.html');
+    };
     (async () => {
       try {
-        // 这台设备挂在哪个账号下就登录哪个；不认识（新设备、被移除了）就去注册页，那里可以「刷脸找回」
         const r = await enterSession();
         if (r.registered && r.token) {
           nav('/plaza', { replace: true });
         } else {
           setToken(null);
           setUser(null);
-          nav('/register', { replace: true });
+          unknown();
         }
       } catch {
-        nav('/register', { replace: true });
+        unknown();
       }
     })();
   }, []);
@@ -196,6 +205,7 @@ export function App() {
       <DeviceHost />
       <Routes>
         <Route path="/" element={<Boot />} />
+        <Route path="/start" element={<Boot direct />} />
         <Route path="/enter" element={<EnterPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/agreement/:type" element={<AgreementPage />} />

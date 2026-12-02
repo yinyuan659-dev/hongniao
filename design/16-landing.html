@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一线牵 · 成都一玩科技有限公司</title>
+<!--
+  给用户确认用的界面样稿，不是产品代码。双击用浏览器打开就能看；把窗口拉窄就是手机上的样子。
+  这一页：网站首页的「介绍页」（2026-12-02）。没登录的浏览器访客打开 gphnai.com 先看到它；
+  已登录的设备照旧直接进广场；App 里的内嵌网页不经过它。
+  和前面的样稿不一样：这一份没有手机外框，整页就是成品的样子（电脑上审核的人看到的是宽屏）。
+  用户定的：安卓 / iPhone 下载先写「即将上线」不能点；联系方式用邮箱、电话、微信（不再用 Telegram）；
+  要有领队旅行；要突出 AI 红娘的优势；要写收费模式、「人人都是红娘」，要和传统婚介所对比。
+  我定的（没问过）：见回复里列的几条。页脚里虚线框的公安备案号是占位，拿到号以前真页面上没有这一块。
+-->
+<style>
+  :root {
+    --accent: #fe2c55; --accent-2: #ff6b81; --peach: #ff8a6b;
+    --grad: linear-gradient(120deg, #fe2c55, #ff6b81);
+    --ink: #15151a; --ink-2: #5d5d68; --ink-3: #9a9aa6;
+    --line: #ececf1; --card: #f7f7fa; --soft: #fff0f3;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { background: #fff; color: var(--ink); font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.6; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+  section[id] { scroll-margin-top: 72px; }
+
+  /* 顶栏 */
+  .top { position: sticky; top: 0; z-index: 20; background: rgba(255, 255, 255, .86); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); }
+  .bar { height: 60px; display: flex; align-items: center; gap: 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; letter-spacing: 1px; margin-right: auto; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; display: block; }
+  .bar nav { display: flex; gap: 26px; font-size: 14.5px; color: var(--ink-2); }
+  .bar nav a:hover { color: var(--accent); }
+
+  /* 按钮 */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 48px; padding: 0 28px; border-radius: 24px; background: var(--grad); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1px; box-shadow: 0 10px 22px rgba(254, 44, 85, .26); white-space: nowrap; }
+  .btn.sm { height: 36px; padding: 0 18px; border-radius: 18px; font-size: 14px; box-shadow: none; }
+  .btn.ghost { background: #fff; color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px #dedee6; }
+
+  /* 首屏 */
+  .hero { position: relative; overflow: hidden;
+    background:
+      radial-gradient(46% 60% at 88% 18%, #ffe1d2 0%, transparent 70%),
+      radial-gradient(40% 56% at 6% 0%, #ffdbe3 0%, transparent 72%),
+      radial-gradient(36% 50% at 60% 100%, #f1e8ff 0%, transparent 72%), #fffafa; }
+  .hero-in { display: flex; align-items: center; gap: 48px; padding-top: 68px; padding-bottom: 76px; }
+  .hero-txt { flex: 1; min-width: 0; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 15px; background: #fff; box-shadow: 0 2px 10px rgba(254, 44, 85, .10); font-size: 13px; color: var(--ink-2); }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 4px; background: var(--grad); }
+  h1 { font-size: 46px; line-height: 1.28; font-weight: 800; letter-spacing: 1px; margin-top: 20px; }
+  h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 17px; color: var(--ink-2); line-height: 1.85; margin-top: 18px; max-width: 500px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+  .fine { font-size: 13px; color: var(--ink-3); margin-top: 16px; }
+
+  /* 首屏右边：界面示意（用样式画的，不是真截图） */
+  .art { flex-shrink: 0; width: 300px; position: relative; }
+  .ph { width: 280px; height: 548px; margin: 0 auto; border-radius: 44px; background: #17141a; padding: 8px; box-shadow: 0 34px 60px rgba(160, 50, 80, .24), inset 0 0 0 1.5px #3b3641; }
+  .sc { width: 100%; height: 100%; border-radius: 36px; overflow: hidden; background: #fff; display: flex; flex-direction: column; padding: 40px 14px 14px; position: relative; }
+  .sc::before { content: ""; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 74px; height: 20px; border-radius: 10px; background: #000; }
+  .pf { border-radius: 22px; padding: 16px 16px 15px; color: #fff; background: radial-gradient(70% 110% at 100% 0%, rgba(255, 214, 150, .55) 0%, transparent 62%), linear-gradient(135deg, #fe2c55, #ff8469); box-shadow: 0 12px 24px rgba(254, 44, 85, .24); }
+  .pf .who { display: flex; align-items: center; gap: 10px; }
+  .pf .av { width: 44px; height: 44px; border-radius: 22px; background: rgba(255, 255, 255, .3); border: 2px solid rgba(255, 255, 255, .8); display: flex; align-items: center; justify-content: center; }
+  .pf b { font-size: 16px; display: block; }
+  .pf small { font-size: 11.5px; opacity: .92; }
+  .pf .ok { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px; border-radius: 9px; background: rgba(255, 255, 255, .26); font-size: 10.5px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pf .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .pf .tags span { height: 23px; padding: 0 9px; border-radius: 12px; background: rgba(255, 255, 255, .22); font-size: 11.5px; display: inline-flex; align-items: center; }
+  .chat { margin-top: 14px; display: flex; flex-direction: column; gap: 9px; }
+  .bb { max-width: 86%; padding: 9px 12px; font-size: 12.5px; line-height: 1.6; }
+  .bb.ai { align-self: flex-start; background: var(--card); border-radius: 5px 16px 16px 16px; color: #33333b; }
+  .bb.me { align-self: flex-end; background: var(--grad); color: #fff; border-radius: 16px 5px 16px 16px; }
+  .ail { align-self: flex-start; font-size: 10px; color: var(--accent); background: var(--soft); border-radius: 7px; padding: 1px 7px; font-weight: 600; margin-bottom: -3px; }
+  .why { margin-top: auto; border-radius: 16px; background: var(--soft); padding: 10px 12px; font-size: 11.5px; line-height: 1.6; color: #7a3344; }
+  .why b { color: var(--accent); }
+  .art .cap { text-align: center; font-size: 12px; color: var(--ink-3); margin-top: 12px; }
+
+  /* 首屏那段话下面的三个要点 */
+  .pts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; font-size: 14.5px; font-weight: 600; color: #3a3a44; }
+  .pts span { display: inline-flex; align-items: center; gap: 6px; }
+  .pts svg { color: var(--accent); }
+
+  /* AI 红娘好在哪：全页唯一的深色一段 */
+  .aisec { color: #fff; padding: 80px 0 84px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(50% 60% at 10% 0%, rgba(254, 44, 85, .36) 0%, transparent 70%),
+      radial-gradient(44% 56% at 96% 100%, rgba(255, 138, 107, .26) 0%, transparent 72%), #17121a; }
+  .aisec .kick { display: flex; justify-content: center; }
+  .aisec .kick span { display: inline-flex; align-items: center; height: 28px; padding: 0 13px; border-radius: 14px; background: rgba(255, 255, 255, .1); font-size: 12.5px; font-weight: 600; color: #ffc2cd; letter-spacing: 1px; }
+  .aisec h2 { font-size: 32px; font-weight: 800; text-align: center; letter-spacing: 1px; margin-top: 16px; }
+  .aisec .sub { text-align: center; color: rgba(255, 255, 255, .66); font-size: 15.5px; margin-top: 10px; }
+  .adv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 42px; }
+  .ad { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px; padding: 24px 22px 22px; }
+  .ad .no { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; background: linear-gradient(120deg, #ff6b81, #ffb199); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .ad h3 { font-size: 18.5px; font-weight: 700; margin-top: 8px; }
+  .ad .old { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: rgba(255, 255, 255, .46); margin-top: 10px; line-height: 1.6; }
+  .ad .old i { font-style: normal; flex-shrink: 0; font-size: 11px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, .09); color: rgba(255, 255, 255, .6); }
+  .ad p { font-size: 14.5px; line-height: 1.8; color: rgba(255, 255, 255, .84); margin-top: 7px; }
+
+  /* 分节 */
+  .sec { padding: 76px 0; }
+  .sec.alt { background: var(--card); }
+  .sec h2 { font-size: 30px; font-weight: 800; text-align: center; letter-spacing: 1px; }
+  .sec .sub { text-align: center; color: var(--ink-2); font-size: 15.5px; margin-top: 10px; }
+
+  /* 功能 */
+  .feats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 40px; }
+  .feat { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 24px 22px; }
+  .feat .ic { width: 46px; height: 46px; border-radius: 14px; background: var(--soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+  .feat h3 { font-size: 17.5px; font-weight: 700; margin-top: 16px; }
+  .feat p { font-size: 14.5px; color: var(--ink-2); line-height: 1.8; margin-top: 7px; }
+
+  /* 功能下面的一排说明 */
+  .trust { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
+  .trust div { background: var(--soft); border-radius: 16px; padding: 15px 18px; }
+  .trust b { display: block; font-size: 15px; font-weight: 700; color: #c2183c; }
+  .trust span { display: block; font-size: 13px; color: #8a5a66; margin-top: 3px; line-height: 1.6; }
+
+  /* 每一段最底下的小字说明 */
+  .foot { text-align: center; font-size: 12.5px; color: var(--ink-3); margin-top: 16px; line-height: 1.7; }
+
+  /* 和传统婚介所对比：宽屏是三列的表，手机上每一行叠成一块 */
+  .cmp { margin-top: 40px; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: #fff; }
+  .cmp .r { display: grid; grid-template-columns: 150px 1fr 1.25fr; border-top: 1px solid var(--line); }
+  .cmp .r:first-child { border-top: none; }
+  .cmp .r > div { padding: 17px 22px; font-size: 14.5px; line-height: 1.75; }
+  .cmp .k { font-weight: 700; background: var(--card); display: flex; align-items: center; }
+  .cmp .a { color: var(--ink-2); }
+  .cmp .b { background: var(--soft); color: #5a1626; font-weight: 500; }
+  .cmp .b b { color: var(--accent); font-weight: 700; }
+  .cmp .hd > div { font-size: 15.5px; font-weight: 800; padding-top: 15px; padding-bottom: 15px; }
+  .cmp .hd .b { background: var(--grad); color: #fff; }
+  .cmp i { display: none; font-style: normal; }
+
+  /* 收费模式 */
+  .price { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+  .pc { background: #fff; border-radius: 20px; padding: 26px 24px 24px; }
+  .pc .big { display: inline-block; font-size: 34px; font-weight: 800; line-height: 1.25; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pc h3 { font-size: 17px; font-weight: 700; margin-top: 4px; }
+  .pc ul { list-style: none; margin-top: 12px; }
+  .pc li { position: relative; padding-left: 16px; font-size: 14.5px; color: var(--ink-2); line-height: 1.75; margin-top: 7px; }
+  .pc li::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 3px; background: var(--grad); }
+  .pc li b { color: var(--ink); font-weight: 600; }
+
+  /* 人人都是红娘：玫红渐变的一段 */
+  .hn { color: #fff; padding: 76px 0; background: radial-gradient(60% 120% at 100% 0%, rgba(255, 214, 150, .5) 0%, transparent 62%), linear-gradient(120deg, #fe2c55, #ff7a6b); }
+  .hn h2 { font-size: 34px; font-weight: 800; text-align: center; letter-spacing: 3px; }
+  .hn .sub { text-align: center; font-size: 15.5px; opacity: .93; margin-top: 10px; }
+  .hn3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 38px; }
+  .hn3 > div { background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .32); border-radius: 20px; padding: 22px 22px 20px; }
+  .hn3 .n { width: 34px; height: 34px; border-radius: 17px; background: #fff; color: var(--accent); font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .hn3 h3 { font-size: 17.5px; font-weight: 700; margin-top: 13px; }
+  .hn3 p { font-size: 14.5px; line-height: 1.8; opacity: .96; margin-top: 6px; }
+  .hn3 em { font-style: normal; font-weight: 800; font-size: 1.2em; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+  .chips span { height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; color: var(--accent); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; }
+  .hn .foot { color: rgba(255, 255, 255, .82); }
+
+  /* 入口和下载 */
+  .gets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+  .get { border: 1px solid var(--line); border-radius: 20px; padding: 26px 22px 24px; text-align: center; background: #fff; display: flex; flex-direction: column; align-items: center; }
+  .get .ic { width: 54px; height: 54px; border-radius: 17px; background: var(--card); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+  .get.on { border-color: transparent; box-shadow: 0 0 0 2px var(--accent), 0 16px 30px rgba(254, 44, 85, .12); }
+  .get.on .ic { background: var(--soft); color: var(--accent); }
+  .get h3 { font-size: 18px; font-weight: 700; margin-top: 14px; }
+  .get p { font-size: 14px; color: var(--ink-2); margin-top: 5px; min-height: 45px; }
+  .get .btn { margin-top: 16px; height: 44px; width: 100%; max-width: 220px; }
+  .soon { margin-top: 16px; height: 44px; width: 100%; max-width: 220px; border-radius: 22px; background: var(--card); color: var(--ink-3); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; cursor: default; }
+
+  /* 联系我们 */
+  .about { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; margin-top: 40px; }
+  .box { background: var(--card); border-radius: 20px; padding: 26px 26px 24px; }
+  .box h3 { font-size: 18px; font-weight: 700; }
+  .box p { font-size: 14.5px; color: var(--ink-2); line-height: 1.85; margin-top: 10px; }
+  .box .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .box .links a { height: 34px; padding: 0 15px; border-radius: 17px; background: #fff; font-size: 13.5px; color: var(--ink); display: inline-flex; align-items: center; }
+  .box .links a:hover { color: var(--accent); }
+  .ct { display: flex; align-items: center; gap: 13px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  .ct:last-child { border-bottom: none; padding-bottom: 0; }
+  .ct:first-of-type { margin-top: 6px; }
+  .ct .ic { width: 38px; height: 38px; border-radius: 12px; background: var(--soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ct small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
+  .ct b { font-size: 16px; font-weight: 600; word-break: break-all; }
+
+  /* 页脚 */
+  footer { border-top: 1px solid var(--line); padding: 26px 0 30px; font-size: 13px; color: var(--ink-3); text-align: center; line-height: 2; }
+  footer .ln { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
+  footer a:hover { color: var(--accent); }
+  footer .ga { display: inline-flex; align-items: center; gap: 5px; }
+  footer .ga img { width: 16px; height: 17px; display: block; }
+
+  svg { display: block; }
+
+  @media (max-width: 860px) {
+    .bar { gap: 14px; }
+    .bar nav { display: none; }
+    .hero-in { flex-direction: column; gap: 40px; padding-top: 40px; padding-bottom: 52px; text-align: center; }
+    h1 { font-size: 31px; margin-top: 16px; }
+    .lead { font-size: 15.5px; margin: 14px auto 0; }
+    .cta { justify-content: center; margin-top: 24px; }
+    .pts { justify-content: center; gap: 6px 16px; margin-top: 16px; font-size: 14px; }
+    .sec { padding: 52px 0; }
+    .sec h2 { font-size: 24px; }
+    .aisec { padding: 52px 0 56px; }
+    .aisec h2 { font-size: 25px; }
+    .feats, .gets, .about, .adv, .price, .hn3 { grid-template-columns: 1fr; gap: 14px; margin-top: 28px; }
+    .hn { padding: 52px 0; }
+    .hn h2 { font-size: 27px; }
+    .cmp { margin-top: 28px; }
+    .cmp .hd { display: none; }
+    .cmp .r { grid-template-columns: 1fr; }
+    .cmp .r > div { padding: 11px 16px; }
+    .cmp .k { padding-top: 10px; padding-bottom: 10px; font-size: 15px; }
+    .cmp i { display: inline-block; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 6px; margin-right: 8px; vertical-align: 1px; }
+    .cmp .a i { background: #ececf1; color: var(--ink-2); }
+    .cmp .b i { background: var(--accent); color: #fff; }
+    .trust { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .trust div { padding: 13px 14px; }
+    .get p { min-height: 0; }
+  }
+  @media (max-width: 400px) {
+    .wrap { padding-left: 16px; padding-right: 16px; }
+    h1 { font-size: 28px; }
+    .cta .btn { flex: 1; padding: 0 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#"><img src="icon/app-icon-512.png" alt=""><span>一线牵</span></a>
+    <nav>
+      <a href="#ai">AI 红娘</a>
+      <a href="#compare">对比婚介所</a>
+      <a href="#price">收费模式</a>
+      <a href="#hongniang">人人都是红娘</a>
+      <a href="#download">下载</a>
+      <a href="#contact">联系我们</a>
+    </nav>
+    <a class="btn sm" href="https://gphnai.com/#/register">进入网页版</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-txt">
+        <div class="eyebrow"><i></i>成都一玩科技有限公司 · 相亲交友平台</div>
+        <h1>AI 红娘先懂你，<br>再帮你遇见<em>合适的人</em></h1>
+        <p class="lead">「一线牵」是面向成年单身人士的相亲 App。和 AI 红娘聊一聊，就有一份如实的相亲画像；两边条件互相符合才推荐。不收会员费、服务费，结了婚再自愿谢媒。</p>
+        <div class="pts">
+          <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>画像是聊出来的</span>
+          <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>条件先对上</span>
+          <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>不收会员费</span>
+          <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>人人都是红娘</span>
+        </div>
+        <div class="cta">
+          <a class="btn" href="https://gphnai.com/#/register">进入网页版</a>
+          <a class="btn ghost" href="#download">下载 App</a>
+        </div>
+        <div class="fine">仅限年满 18 周岁的用户使用</div>
+      </div>
+
+      <div class="art">
+        <div class="ph"><div class="sc">
+          <div class="pf">
+            <div class="who">
+              <div class="av"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg></div>
+              <div>
+                <b>小周<span class="ok"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>真人认证</span></b>
+                <small>28 岁 · 成都 · 产品经理</small>
+              </div>
+            </div>
+            <div class="tags"><span>想在成都定居</span><span>周末爱徒步</span><span>希望两年内结婚</span></div>
+          </div>
+          <div class="chat">
+            <span class="ail">人工智能</span>
+            <div class="bb ai">你理想中的周末，是两个人怎么过的？</div>
+            <div class="bb me">上午睡个懒觉，下午一起去爬山，晚上回家做饭。</div>
+            <div class="bb ai">记下了。那对另一半的工作城市，你有要求吗？</div>
+          </div>
+          <div class="why"><b>为什么推荐 TA：</b>你们都想留在成都，对结婚时间的想法也接近。</div>
+        </div></div>
+        <div class="cap">界面示意</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="aisec" id="ai">
+    <div class="wrap">
+      <div class="kick"><span>AI 红娘</span></div>
+      <h2>AI 红娘，好在哪</h2>
+      <p class="sub">不是多一个聊天机器人，而是把相亲里最费劲的几件事替你做了</p>
+      <div class="adv">
+        <div class="ad">
+          <div class="no">01</div>
+          <h3>画像是聊出来的，不用自己写</h3>
+          <div class="old"><i>以往</i><span>对着空白的自我介绍，不知道写什么</span></div>
+          <p>AI 红娘围绕性格、生活、花钱、家庭、感情、想找的人，一个话题一个话题地聊，聊完整理成一份相亲画像，你确认了才生效。</p>
+        </div>
+        <div class="ad">
+          <div class="no">02</div>
+          <h3>如实写，不美化</h3>
+          <div class="old"><i>以往</i><span>资料只挑好的写，见了面才知道</span></div>
+          <p>优点缺点都如实写进画像。聊到的严重问题会记在「需要注意」里，本人删不掉。你看到的画像，和对方看到的一模一样。</p>
+        </div>
+        <div class="ad">
+          <div class="no">03</div>
+          <h3>条件先对上，再推荐</h3>
+          <div class="old"><i>以往</i><span>聊了很久，才发现现实条件谈不拢</span></div>
+          <p>年龄、学历、婚史、城市、收入、住房、彩礼、要不要孩子，这些现实问题两边互相符合，才会推荐给彼此。</p>
+        </div>
+        <div class="ad">
+          <div class="no">04</div>
+          <h3>每天几位，每位都有理由</h3>
+          <div class="old"><i>以往</i><span>在刷不完的照片里碰运气</span></div>
+          <p>每天只推荐几位。打开每一位，都能看到你们的共同点，以及 AI 红娘写的「为什么推荐 TA」。喜欢或跳过，由你决定。</p>
+        </div>
+        <div class="ad">
+          <div class="no">05</div>
+          <h3>配上了，帮你开口</h3>
+          <div class="old"><i>以往</i><span>互相有好感，却不知道第一句说什么</span></div>
+          <p>互相喜欢后，AI 红娘按两个人的画像给出两句开场白。想发起同城活动，说一句话，时间、地点、人数它帮你填好。</p>
+        </div>
+        <div class="ad">
+          <div class="no">06</div>
+          <h3>AI 就是 AI，不冒充真人</h3>
+          <div class="old"><i>以往</i><span>分不清对面是不是真人</span></div>
+          <p>AI 红娘说的每句话都标着「人工智能」，它只帮你整理和牵线，不会假装成某个人和你聊天。做过真人认证的用户有标识。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="compare">
+    <div class="wrap">
+      <h2>和传统婚介所比一比</h2>
+      <p class="sub">同样是找人牵线，做法不一样</p>
+      <div class="cmp">
+        <div class="r hd"><div class="k"></div><div class="a">传统婚介所</div><div class="b">一线牵 · AI 红娘</div></div>
+        <div class="r">
+          <div class="k">怎么收费</div>
+          <div class="a"><i>婚介所</i>通常先交会员费或服务费，再开始介绍</div>
+          <div class="b"><i>一线牵</i><b>不收会员费、服务费。</b>注册、建档、推荐、聊天都免费；结了婚自愿谢媒，不给也行</div>
+        </div>
+        <div class="r">
+          <div class="k">谁来牵线</div>
+          <div class="a"><i>婚介所</i>人工红娘，一位红娘同时带很多会员，有上下班时间</div>
+          <div class="b"><i>一线牵</i><b>AI 红娘随时在线，</b>和每个人都从头认真聊一遍，记得你说过的每一条要求</div>
+        </div>
+        <div class="r">
+          <div class="k">怎么了解对方</div>
+          <div class="a"><i>婚介所</i>靠登记表和红娘转述</div>
+          <div class="b"><i>一线牵</i><b>一份聊出来的相亲画像，</b>优点缺点如实写，你看到的和对方看到的一样；真人认证有标识</div>
+        </div>
+        <div class="r">
+          <div class="k">介绍给谁</div>
+          <div class="a"><i>婚介所</i>在这一家登记过的会员里找</div>
+          <div class="b"><i>一线牵</i><b>现实条件互相符合才推荐，</b>每天几位，每位都写明理由；充值和谢媒都换不来曝光</div>
+        </div>
+        <div class="r">
+          <div class="k">怎么见面</div>
+          <div class="a"><i>婚介所</i>多数要到店，或由红娘约时间见面</div>
+          <div class="b"><i>一线牵</i><b>先在线上聊，</b>互相喜欢了可以视频见面，再决定见不见；也可以去同城相亲活动、跟领队旅行时认识</div>
+        </div>
+        <div class="r">
+          <div class="k">谁能当红娘</div>
+          <div class="a"><i>婚介所</i>婚介所的工作人员</div>
+          <div class="b"><i>一线牵</i><b>人人都是红娘。</b>把单身的朋友推荐过来，成了有推荐奖励</div>
+        </div>
+      </div>
+      <p class="foot">「传统婚介所」写的是常见的线下婚介做法，各家不完全一样，仅供了解。</p>
+    </div>
+  </section>
+
+  <section class="sec alt" id="price">
+    <div class="wrap">
+      <h2>收费模式：结了婚再谢媒</h2>
+      <p class="sub">没有会员费，没有服务费，没有套餐</p>
+      <div class="price">
+        <div class="pc">
+          <span class="big">0 元</span>
+          <h3>相亲本身不收钱</h3>
+          <ul>
+            <li>注册、和 AI 红娘建档</li>
+            <li>每日推荐、喜欢和被喜欢</li>
+            <li>文字、语音、图片聊天</li>
+            <li>参加同城相亲活动</li>
+          </ul>
+        </div>
+        <div class="pc">
+          <span class="big">按用量</span>
+          <h3>用多少，扣多少牵豆</h3>
+          <ul>
+            <li><b>AI 深聊、推荐理由</b>：按模型的实际费用加 10% 手续费，一场深聊通常几分钱；填自己的模型 Key 就不收</li>
+            <li><b>真人认证</b>：1 元一次</li>
+            <li><b>视频见面</b>：约 2 分钱一分钟，由男方付</li>
+          </ul>
+        </div>
+        <div class="pc">
+          <span class="big">自愿</span>
+          <h3>结了婚，再谢媒</h3>
+          <ul>
+            <li>两个人都确认「我们结婚了」，才会出现谢媒入口</li>
+            <li>金额自己定，<b>不给也行</b></li>
+            <li>谢媒不换任何曝光或功能</li>
+          </ul>
+        </div>
+      </div>
+      <p class="foot">1 元 = 1 牵豆，每一笔都有明细，价格以 App 内显示的为准。谢媒功能正在开发，上线前不会向任何人收取。</p>
+    </div>
+  </section>
+
+  <section class="hn" id="hongniang">
+    <div class="wrap">
+      <h2>人人都是红娘</h2>
+      <p class="sub">身边有单身的朋友？把一线牵推荐给 TA，成了，谢媒有你一份</p>
+      <div class="hn3">
+        <div><div class="n">1</div><h3>分享你的推荐链接</h3><p>做过真人认证的用户都有自己的推荐链接和海报，发给身边单身的朋友。</p></div>
+        <div><div class="n">2</div><h3>朋友来相亲</h3><p>TA 通过你的链接注册，和 AI 红娘聊、看推荐、认识人，和你没有任何费用往来。</p></div>
+        <div><div class="n">3</div><h3>TA 结婚并谢媒</h3><p>平台把这笔谢媒实际收到的 <em>70%</em> 作为推荐奖励发给你。</p></div>
+      </div>
+      <div class="chips">
+        <span>不交任何费用</span>
+        <span>没有等级</span>
+        <span>只算直接推荐的一级</span>
+        <span>不看拉了多少人，只看成没成</span>
+        <span>当红娘换不来曝光</span>
+      </div>
+      <p class="foot">70% 为默认比例、税前金额。推荐奖励正在开发，具体规则以上线时 App 内公布的为准。</p>
+    </div>
+  </section>
+
+  <section class="sec" id="features">
+    <div class="wrap">
+      <h2>认识以后，还有这些</h2>
+      <p class="sub">从线上聊到线下见，每一步都有地方接着走</p>
+      <div class="feats">
+        <div class="feat">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.6c0 4.4-3 7.9-7.5 9.4-4.5-1.500-7.5-5-7.5-9.400V6z"/><path d="M8.800 12.200l2.300 2.300 4.200-4.500"/></svg></div>
+          <h3>真人认证</h3>
+          <p>刷脸核验是不是本人。认证过的用户，资料上带「真人认证」标识，换了手机也能刷脸找回账号。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.500" width="12.500" height="11" rx="3"/><path d="M15.500 10.500l5-2.800v8.600l-5-2.800"/></svg></div>
+          <h3>聊天与视频见面</h3>
+          <p>可以发文字、语音和图片。互相喜欢以后，还能视频见面，先在线上认识，再决定要不要见。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.500-5.600 6.500-10.500a6.500 6.500 0 0 0-13 0C5.500 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.300"/></svg></div>
+          <h3>同城相亲活动</h3>
+          <p>发起或参加身边的线下活动：徒步、桌游、吃饭。报名后进活动群，时间地点一目了然。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19.500l5.800-10 3.700 6 2.300-3.500 6.200 7.500z"/><circle cx="16.500" cy="6.500" r="2"/></svg></div>
+          <h3>领队带队旅行</h3>
+          <p>合作领队发布自己带队的线路和视频，平台审核后上架。看中了就约单进线路群，和领队、同行的单身朋友聊细节。</p>
+        </div>
+      </div>
+      <div class="trust">
+        <div><b>仅限成年人</b><span>年满 18 周岁才能使用</span></div>
+        <div><b>真人认证</b><span>刷脸核验，资料上有标识</span></div>
+        <div><b>可以举报</b><span>消息、动态、活动、线路都能举报</span></div>
+        <div><b>AI 内容有标识</b><span>AI 生成的内容标有「人工智能」</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec alt" id="download">
+    <div class="wrap">
+      <h2>网页版与下载</h2>
+      <p class="sub">网页版现在就能用；安卓和 iPhone 版正在准备上线</p>
+      <div class="gets">
+        <div class="get on">
+          <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.600 2.400 3.800 5.200 3.800 8.500s-1.200 6.100-3.800 8.500c-2.600-2.400-3.800-5.200-3.800-8.500S9.400 5.900 12 3.500z"/></svg></div>
+          <h3>网页版</h3>
+          <p>不用安装，手机或电脑的浏览器里直接用</p>
+          <a class="btn" href="https://gphnai.com/#/register">进入网页版</a>
+        </div>
+        <div class="get">
+          <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.500 17.500a6.500 6.500 0 0 1 13 0z"/><path d="M8 8.500L6.500 6M16 8.500L17.500 6"/><path d="M9.500 14.500h.01M14.500 14.500h.01"/></svg></div>
+          <h3>安卓版</h3>
+          <p>适用于 Android 手机</p>
+          <div class="soon">即将上线</div>
+        </div>
+        <div class="get">
+          <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.600"/><path d="M10.800 5.800h2.400"/></svg></div>
+          <h3>iPhone 版</h3>
+          <p>适用于 iPhone</p>
+          <div class="soon">即将上线</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="contact">
+    <div class="wrap">
+      <h2>联系我们</h2>
+      <div class="about">
+        <div class="box">
+          <h3>成都一玩科技有限公司</h3>
+          <p>「一线牵」由成都一玩科技有限公司开发和运营。本网站是「一线牵」的官方网站，提供产品介绍、网页版服务、用户协议、隐私政策和技术支持。</p>
+          <p>使用中遇到问题、要举报内容或用户、要注销账号，都可以通过这里的联系方式找到我们。</p>
+          <div class="links">
+            <a href="https://gphnai.com/terms.html">用户协议</a>
+            <a href="https://gphnai.com/privacy.html">隐私政策</a>
+            <a href="https://gphnai.com/support.html">技术支持</a>
+          </div>
+        </div>
+        <div class="box">
+          <h3>联系方式</h3>
+          <div class="ct">
+            <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.500" width="18" height="13" rx="2.600"/><path d="M4 7.500l8 6 8-6"/></svg></div>
+            <div><small>邮箱</small><b>2802469196@qq.com</b></div>
+          </div>
+          <div class="ct">
+            <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.500 3.500h3l1.500 4-2 1.500a11 11 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2.200 2A16.500 16.500 0 0 1 4.500 5.700a2 2 0 0 1 2-2.200z"/></svg></div>
+            <div><small>电话</small><b>189 8209 1175</b></div>
+          </div>
+          <div class="ct">
+            <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.500c0 3.600-3.600 6.500-8 6.500-1 0-2-.150-2.900-.430L5.500 19l.900-2.900C4.900 14.900 4 13.300 4 11.500 4 7.900 7.600 5 12 5s8 2.900 8 6.500z"/><path d="M9.300 11h.01M14.700 11h.01"/></svg></div>
+            <div><small>微信</small><b>mathlove2</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="ln">
+      <span>© 2026 成都一玩科技有限公司</span>
+      <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">蜀ICP备2024113063号-4</a>
+      <a class="ga" href="https://beian.mps.gov.cn/#/query/webSearch?code=51012202002889" target="_blank" rel="noopener noreferrer"><img src="../web/public/gongan.png" alt="">川公网安备51012202002889号</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

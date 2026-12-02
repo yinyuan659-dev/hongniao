@@ -17,7 +17,11 @@
   h3 { font-size: 16px; margin: 16px 0 4px }
   p { margin: 0; color: #3a3a3c }
   a { color: #e8204b; text-decoration: none }
-  .contact { display: inline-block; margin-top: 10px; padding: 10px 18px; border-radius: 12px; background: #fe2c55; color: #fff; font-weight: 700 }
+  .ways { list-style: none; margin: 12px 0 0; padding: 0 }
+  .ways li { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid #ececf1; font-size: 16px }
+  .ways li span { width: 64px; flex-shrink: 0; font-size: 14px; color: #8e8e93 }
+  .ways a, .ways b { font-weight: 600; color: #1c1c1e }
+  .by { margin-top: 12px; font-size: 13px; color: #8e8e93 }
   footer { margin-top: 28px; text-align: center; font-size: 13px; color: #8e8e93 }
   [data-l] { display: none }
   body.zh [data-l="zh"], body.en [data-l="en"] { display: block }
@@ -34,9 +38,14 @@
 
   <div class="card">
     <h2><span data-l="en">Contact us</span><span data-l="zh">联系我们</span></h2>
-    <p data-l="en">Questions, problems or feedback? Message us on Telegram and we will get back to you as soon as possible.</p>
-    <p data-l="zh">使用中遇到问题或有建议，请通过 Telegram 联系我们，我们会尽快回复。</p>
-    <a class="contact" href="https://t.me/chengzong2026" target="_blank" rel="noopener">Telegram @chengzong2026</a>
+    <p data-l="en">Questions, problems or feedback? Reach us by email, phone or WeChat and we will get back to you as soon as possible.</p>
+    <p data-l="zh">使用中遇到问题或有建议，可以发邮件、打电话或加微信联系我们，我们会尽快回复。</p>
+    <ul class="ways">
+      <li><span data-l="en">Email</span><span data-l="zh">邮箱</span><a href="mailto:2802469196@qq.com">2802469196@qq.com</a></li>
+      <li><span data-l="en">Phone</span><span data-l="zh">电话</span><a href="tel:18982091175">189 8209 1175</a></li>
+      <li><span data-l="en">WeChat</span><span data-l="zh">微信</span><b>mathlove2</b></li>
+    </ul>
+    <p class="by"><span data-l="en">Operated by 成都一玩科技有限公司</span><span data-l="zh">运营方：成都一玩科技有限公司</span></p>
   </div>
 
   <div class="card">
@@ -61,7 +70,7 @@
     <p><a id="terms" href="/terms.html"><span data-l="en">User Agreement</span><span data-l="zh">用户协议</span></a></p>
   </div>
 
-  <footer>© 2026 Yixianqian</footer>
+  <footer>© 2026 成都一玩科技有限公司 · <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer" style="color: inherit">蜀ICP备2024113063号-4</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=51012202002889" target="_blank" rel="noopener noreferrer" style="color: inherit; white-space: nowrap"><img src="/gongan.png" alt="" style="width: 14px; height: 15px; vertical-align: -2px; margin-right: 4px">川公网安备51012202002889号</a></footer>
 </div>
 <script>
   // ?lang=en / ?lang=zh first, else the browser language (Chinese → 中文, anything else → English)

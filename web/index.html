@@ -6,6 +6,21 @@
     <title>一线牵</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      // 没在这个浏览器里用过网页版的访客打开首页：先看介绍页 welcome.html，不等 App 的脚本跑起来、不调接口。
+      // 只管「打开的就是首页」这一种：带 #/xxx 的（分享出去的链接、App 里的内嵌网页）、带 ?xxx 的、
+      // App 里（有原生桥）、这个浏览器里已经有设备号或登录身份的，都不动，照旧交给 App.tsx 的 Boot。
+      (function () {
+        try {
+          var h = location.hash, w = window;
+          if (location.pathname !== '/' && location.pathname !== '/index.html') return;
+          if (location.search || (h !== '' && h !== '#' && h !== '#/')) return;
+          if (w.PeiwanNative || (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.peiwan)) return;
+          if (localStorage.getItem('pw_device_id') || localStorage.getItem('pw_token')) return;
+          location.replace('/welcome.html');
+        } catch (e) { /* 读不了本地存储（隐私模式等）就照旧进 App */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

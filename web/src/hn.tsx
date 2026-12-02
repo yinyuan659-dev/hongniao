@@ -5,10 +5,13 @@ import './hn.css';
 
 /** 网站的 ICP 备案号（2026-11-26 管局审核通过）。换号只改这一处 */
 export const ICP_NO = '蜀ICP备2024113063号-4';
+/** 网站的公安联网备案号（2026-12-02 双流区网安审核通过）。同一个号还写在 public/welcome.html、public/support.html 里，换号三处一起改 */
+export const GA_NO = '川公网安备51012202002889号';
+const GA_URL = 'https://beian.mps.gov.cn/#/query/webSearch?code=51012202002889';
 
 /**
- * 页面底部中间的备案号，点了去工信部的备案查询网站（备案要求：网站首页底部要挂）。
- * 放在没登录的人最先看到的两页：注册页、「重新进入」页。
+ * 页面底部中间的两个备案号：ICP 备案号点了去工信部的备案查询网站；公安联网备案号（前面是公安备案平台的官方图标 /gongan.png）点了去公安的查询页。
+ * 放在没登录的人最先看到的两页：注册页、「重新进入」页（介绍页 welcome.html 是静态网页，自己写了一份）。
  * App 里的网页不显示：这是网站的号，App 有自己的备案号；App 内也只打开我们自己的网页。
  */
 export function IcpFooter() {
@@ -16,6 +19,7 @@ export function IcpFooter() {
   return (
     <div className="icp-foot">
       <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">{ICP_NO}</a>
+      <a className="ga" href={GA_URL} target="_blank" rel="noopener noreferrer"><img src="/gongan.png" alt="" />{GA_NO}</a>
     </div>
   );
 }

@@ -10,7 +10,8 @@ export function EnterPage() {
       <div className="page page-center">
         <div className="page-title" style={{ textAlign: 'center', fontSize: 30 }}>{t('app.name')}</div>
         <p className="hint">{t('enter.sessionExpired')}</p>
-        <button className="btn mt16" onClick={() => nav('/', { replace: true })}>{t('enter.reenter')}</button>
+        {/* /start：和首页一样先认设备，认不出来时去注册页（那里能「刷脸找回」），不去介绍页 */}
+        <button className="btn mt16" onClick={() => nav('/start', { replace: true })}>{t('enter.reenter')}</button>
         <p className="hint" style={{ marginTop: 10 }}>
           {t('enter.ageNotice')}
           <span style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => nav('/agreement/user')}>{t('register.userAgreement')}</span>
