@@ -24,6 +24,25 @@ export function IcpFooter() {
   );
 }
 
+/**
+ * 「先完成真人认证」的弹框：后台开着「必须先认证」、这个人又没认证时，发消息 / 发动态 / 评论被服务器拒了（reason / code = need_kyc）就弹它。
+ * what：这一步是在干什么（「发消息」「发动态」「评论」）；next：认证完回到哪一页。
+ * 活动、约单那几页用的是 trip.tsx 的 Confirm（它们在 App 的大厅里还要另开一页去认证），不走这里。
+ */
+export function NeedKycDialog({ what, next, onClose }: { what: string; next: string; onClose: () => void }) {
+  const nav = useNavigate();
+  return (
+    <div className="mask" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h3>先完成真人认证</h3>
+        <p>{what}要先做真人认证（身份证 + 刷脸），认证一次 1 牵豆。</p>
+        <button className="btn" onClick={() => { onClose(); nav(`/kyc?next=${encodeURIComponent(next)}`); }}>去认证</button>
+        <div className="muted" style={{ marginTop: 14, fontSize: 14, cursor: 'pointer' }} onClick={onClose}>以后再说</div>
+      </div>
+    </div>
+  );
+}
+
 /** AI 红娘新页面（深聊、相亲画像网页、AI 费用）共用的小零件：线条图标、头像小球、提示条、类型 */
 
 /** 线条小图标（画法参考 lucide） */

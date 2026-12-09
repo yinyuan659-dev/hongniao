@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LikePill } from '../match';
-import { api, uploadFile } from '../api';
+import { api, reasonOf, uploadFile } from '../api';
+import { NeedKycDialog } from '../hn';
 import { MomentItem } from './Plaza';
 import { useApp } from '../store';
 import { dropLastGrapheme } from '../emojis';
@@ -23,6 +24,7 @@ export function MomentDetailPage() {
   const [likeCount, setLikeCount] = useState(0);
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
+  const [needKyc, setNeedKyc] = useState(false);
   const imgRef = useRef<HTMLInputElement>(null);
 
   const loadComments = () => api<any[]>(`/moments/${id}/comments`).then(setComments).catch(() => {});
@@ -64,7 +66,9 @@ export function MomentDetailPage() {
       showToast(t('moments.commentSent'));
       loadComments();
     } catch (e: any) {
-      showToast(e.message);
+      // 后台开着「必须先认证」、还没做真人认证：弹「去认证」，认证完回这条动态
+      if (reasonOf(e) === 'need_kyc') setNeedKyc(true);
+      else showToast(e.message);
     } finally {
       setBusy(false);
     }
@@ -187,6 +191,7 @@ export function MomentDetailPage() {
       {showEmoji && <EmojiPanel onEmoji={(e) => setInput((v) => v + e)} onDelete={() => setInput((v) => dropLastGrapheme(v))} onKeyboard={() => { setShowEmoji(false); inputRef.current?.focus(); }} />}
 
       <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => sendImage(e.target.files)} />
+      {needKyc && <NeedKycDialog what="评论" next={`/moment/${id}`} onClose={() => setNeedKyc(false)} />}
       {toast && (
         <div style={{ position: 'fixed', top: '45%', left: '50%', transform: 'translate(-50%,-50%)', background: 'rgba(0,0,0,0.85)', padding: '10px 22px', borderRadius: 10, fontSize: 14, zIndex: 300 }}>
           {toast}

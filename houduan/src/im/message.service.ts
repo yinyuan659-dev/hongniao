@@ -281,6 +281,14 @@ export class MessageService {
         m.id.toString(),
       ),
     );
+    // 举报的是动态 / 活动：把那条动态、那个活动现在的样子带上（2026-12-02 给后台网页加的）
+    const [moments, events] = await Promise.all([
+      this.prisma.moment.findMany({ where: { id: { in: rows.filter((r) => r.targetType === 'moment').map((r) => r.targetId) } }, select: { id: true, content: true, images: true, videoUrl: true, coverUrl: true, status: true } }),
+      this.prisma.event.findMany({ where: { id: { in: rows.filter((r) => r.targetType === 'event').map((r) => r.targetId) } }, select: { id: true, title: true, place: true, note: true, status: true, startAt: true } }),
+    ]);
+    const momentMap = new Map(moments.map((m) => [m.id.toString(), m]));
+    const eventMap = new Map(events.map((e) => [e.id.toString(), e]));
+    const imgs = (s: string): string[] => { try { const a = JSON.parse(s); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 
     return rows.map((r) => {
       const s = snaps.get(r.id.toString());
@@ -306,6 +314,10 @@ export class MessageService {
         message: s ? { type: s.type, content, convType: c?.type ?? null, deleted: !alive.has(r.targetId.toString()) } : null,
         /** 举报的是整个群（targetType=group，targetId=群 id，target=群主） */
         group: r.targetType === 'group' ? { id: r.targetId, name: groupSnaps.get(r.id.toString())?.groupName ?? '', kind: groupSnaps.get(r.id.toString())?.kind ?? '' } : null,
+        /** 举报的是一条动态：它现在的内容（status 1 = 已经隐藏）；动态已经不在了是 null */
+        moment: r.targetType === 'moment' ? ((m) => (m ? { ...m, images: imgs(m.images) } : null))(momentMap.get(r.targetId.toString())) : null,
+        /** 举报的是一个相亲活动（下架要到「相亲活动」里写原因） */
+        event: r.targetType === 'event' ? eventMap.get(r.targetId.toString()) ?? null : null,
       };
     });
   }
@@ -330,6 +342,10 @@ export class MessageService {
         const conv = await this.prisma.conversation.findUnique({ where: { id: m.conversationId } });
         if (conv) await this.purge(conv, [m.id]);
       }
+    }
+    // 举报的是动态：删除 / 封号时把这条动态隐藏（2026-12-02 补的：原来这两种处理对动态没有任何效果）
+    if (action !== 'ignore' && r.targetType === 'moment') {
+      await this.prisma.moment.updateMany({ where: { id: r.targetId }, data: { status: 1 } });
     }
     if (action === 'ban') await this.prisma.user.update({ where: { id: r.targetUserId }, data: { status: 1 } });
     await this.prisma.report.updateMany({

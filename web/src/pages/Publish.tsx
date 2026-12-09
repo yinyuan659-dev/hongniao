@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, uploadFile } from '../api';
+import { api, reasonOf, uploadFile } from '../api';
+import { NeedKycDialog } from '../hn';
 import { CityPickerSheet } from '../components/CityPicker';
 import { locateCity } from '../cities';
 import { t } from '../i18n';
@@ -16,6 +17,7 @@ export function PublishPage() {
   const [showCity, setShowCity] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [needKyc, setNeedKyc] = useState(false);
   const imgRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
 
@@ -70,7 +72,9 @@ export function PublishPage() {
       });
       nav('/plaza', { replace: true });
     } catch (e: any) {
-      alert(e.message);
+      // 后台开着「必须先认证」、还没做真人认证：弹「去认证」，认证完回这一页
+      if (reasonOf(e) === 'need_kyc') setNeedKyc(true);
+      else alert(e.message);
     } finally {
       setBusy(false);
     }
@@ -206,6 +210,7 @@ export function PublishPage() {
           onSelect={(city) => { setCityName(city); setShowCity(false); }}
         />
       )}
+      {needKyc && <NeedKycDialog what="发动态" next="/publish" onClose={() => setNeedKyc(false)} />}
     </div>
   );
 }

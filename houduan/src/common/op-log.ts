@@ -89,7 +89,14 @@ export class OpLogService {
     if (q.beforeId && /^\d{1,19}$/.test(q.beforeId)) where.id = { lt: BigInt(q.beforeId) };
     const size = Math.min(200, Math.max(1, Math.floor(Number(q.size)) || 50));
     const rows = await this.prisma.opLog.findMany({ where, orderBy: { id: 'desc' }, take: size });
-    return { list: rows, nextBeforeId: rows.length === size ? rows[rows.length - 1].id : null };
+    // 带上账号的短号和昵称（日志里存的是用户 id）
+    const uids = [...new Set(rows.map((r) => r.userId).filter((v): v is bigint => v !== null))];
+    const users = uids.length ? await this.prisma.user.findMany({ where: { id: { in: uids } }, select: { id: true, shortId: true, nickname: true } }) : [];
+    const umap = new Map(users.map((u) => [u.id.toString(), u]));
+    return {
+      list: rows.map((r) => ({ ...r, user: r.userId !== null ? umap.get(r.userId.toString()) ?? null : null })),
+      nextBeforeId: rows.length === size ? rows[rows.length - 1].id : null,
+    };
   }
 }
 

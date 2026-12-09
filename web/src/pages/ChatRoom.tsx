@@ -19,6 +19,7 @@ import { ScanFlow } from './ChatList';
 import { t } from '../i18n';
 import { Relation, ReportSheet as UserReportSheet } from '../match';
 import { TripPin } from '../trip';
+import { NeedKycDialog } from '../hn';
 import { EventPin } from '../event';
 import { expireTip, GROUP_END_TEXT, GROUP_REASON_STATE, GroupEvent, GroupView, OwnerBadge, stateAfter, sysText } from '../group';
 
@@ -512,7 +513,8 @@ export function ChatRoomPage() {
         )));
       } else if (frame.op === 'error') {
         // 发送被后端拒绝：撤回乐观显示的消息，提示一下。
-        // 2026-11-27 起发消息放开了，服务器不会再因为没填资料 / 没认证 / 没互相喜欢拒绝（need_profile、need_kyc 两个分支留着兜底）
+        // 2026-11-27 起发消息不再要求填完资料、互相喜欢（need_profile 那个分支留着兜底）；
+        // 2026-12-02 起后台开着「必须先认证」时，没做真人认证的人发消息会被拒（need_kyc）→ 弹「去认证」
         setMessages((prev) => prev.filter((m) => !(m.pending && m.tempId && (frame.tempId ? m.tempId === frame.tempId : true))));
         if (frame.code === 'need_profile') setNeedProfile(true);
         else if (frame.code === 'need_kyc') setNeedKyc(true);
@@ -1078,16 +1080,7 @@ export function ChatRoomPage() {
           </div>
         </div>
       )}
-      {needKyc && (
-        <div className="mask" onClick={() => setNeedKyc(false)}>
-          <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h3>先完成实人认证</h3>
-            <p>需要先做实人认证（身份证 + 刷脸），扣 1 牵豆。</p>
-            <button className="btn" onClick={() => { setNeedKyc(false); nav(`/kyc?next=${encodeURIComponent('/chatroom/' + conversationId)}`); }}>去认证</button>
-            <div className="muted" style={{ marginTop: 14, fontSize: 14, cursor: 'pointer' }} onClick={() => setNeedKyc(false)}>以后再说</div>
-          </div>
-        </div>
-      )}
+      {needKyc && <NeedKycDialog what="发消息" next={'/chatroom/' + conversationId} onClose={() => setNeedKyc(false)} />}
 
       {showAttach && (
         <AttachSheet

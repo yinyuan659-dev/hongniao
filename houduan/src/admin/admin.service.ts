@@ -38,8 +38,11 @@ export class AdminService {
 
   /**
    * 用户列表（分页，新的在前）：keyword 搜昵称 / 6 位 ID；
-   * cat = normal 正常（默认，含已隐藏）/ male / female / guide 地陪（男女、正常的）/ hidden 已隐藏 / banned 已封禁 / all。
-   * counts 是当前搜索下各分类的数量
+   * cat = normal 正常（默认，含已隐藏）/ male / female / guide 地陪（男女、正常的）/ leader 领队 / verified 做过真人认证 / unverified 没认证
+   *       / hidden 已隐藏 / banned 已封禁 / all。
+   * counts 是当前搜索下各分类的数量。
+   * 每个人另带（2026-12-02 给后台网页加的）：balance 牵豆余额、flags 画像里「需要注意」的记录、inviter 推荐人（短号、昵称）；
+   * 不带身份证号的摘要（idHash）和旧的证号、姓名两列。
    */
   async listUsers(keyword: string | undefined, cat: string | undefined, page: number, size: number) {
     const base = keyword ? { OR: [{ nickname: { contains: keyword } }, { shortId: keyword }] } : {};
@@ -48,6 +51,9 @@ export class AdminService {
       male: { status: 0, gender: 1 },
       female: { status: 0, gender: 2 },
       guide: { status: 0, isGuide: true },
+      leader: { isLeader: true },
+      verified: { status: 0, realStatus: 1 },
+      unverified: { status: 0, realStatus: { not: 1 } },
       hidden: { hidden: true },
       banned: { status: { not: 0 } },
       all: {},
@@ -61,7 +67,68 @@ export class AdminService {
       Promise.all(Object.entries(CATS).map(async ([k, w]) => [k, await this.prisma.user.count({ where: { ...base, ...w } })] as const)).then(Object.fromEntries),
       this.prisma.user.findMany({ where, orderBy: { id: 'desc' }, skip: (page - 1) * size, take: size }),
     ]);
-    return { list, total, page, size, counts };
+    const ids = list.map((u) => u.id);
+    const inviterIds = [...new Set(list.map((u) => u.inviterId).filter((v): v is bigint => v !== null))];
+    const [wallets, profiles, inviters] = await Promise.all([
+      this.prisma.aiWallet.findMany({ where: { userId: { in: ids } }, select: { userId: true, balance: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: ids } }, select: { userId: true, flags: true, confirmedAt: true } }),
+      this.prisma.user.findMany({ where: { id: { in: inviterIds } }, select: { id: true, shortId: true, nickname: true } }),
+    ]);
+    const wmap = new Map(wallets.map((w) => [w.userId.toString(), w.balance]));
+    const pmap = new Map(profiles.map((p) => [p.userId.toString(), p]));
+    const imap = new Map(inviters.map((i) => [i.id.toString(), i]));
+    return {
+      list: list.map((u) => {
+        const { idHash: _h, idCard: _c, realName: _n, ...rest } = u;
+        const p = pmap.get(u.id.toString());
+        return {
+          ...rest,
+          /** 牵豆余额（元，两位小数） */
+          balance: (Number(wmap.get(u.id.toString()) ?? 0n) / 1_000_000).toFixed(2),
+          /** 画像里「需要注意」的记录（AI 在深聊里听本人说的） */
+          flags: Array.isArray(p?.flags) ? (p!.flags as unknown[]).map(String) : [],
+          /** 基本情况填没填完 */
+          profileDone: !!p?.confirmedAt,
+          inviter: u.inviterId ? imap.get(u.inviterId.toString()) ?? null : null,
+        };
+      }),
+      total, page, size, counts,
+    };
+  }
+
+  // ---------- 动态（先发后管：后台能翻最近的动态，违规的隐藏） ----------
+
+  /**
+   * 动态列表（新的在前，beforeId 往前翻，一次 30 条）：status = 0 正常 | 1 已隐藏 | 不传 = 全部；who = 6 位短号或用户 id（只看这个人的）。
+   */
+  async listMoments(opts: { status?: string; who?: string; beforeId?: string }) {
+    const where: Record<string, unknown> = {};
+    if (opts.status === '0' || opts.status === '1') where.status = Number(opts.status);
+    const who = (opts.who ?? '').trim();
+    if (who) {
+      const u = /^\d{6}$/.test(who)
+        ? await this.prisma.user.findUnique({ where: { shortId: who }, select: { id: true } })
+        : /^\d{1,19}$/.test(who) ? { id: BigInt(who) } : null;
+      if (!u) return { list: [], nextBeforeId: null };
+      where.userId = u.id;
+    }
+    if (opts.beforeId && /^\d{1,19}$/.test(opts.beforeId)) where.id = { lt: BigInt(opts.beforeId) };
+    const rows = await this.prisma.moment.findMany({ where, orderBy: { id: 'desc' }, take: 30 });
+    const [users, reports] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((m) => m.userId))] } }, select: { id: true, shortId: true, nickname: true, avatar: true, gender: true, status: true } }),
+      this.prisma.report.groupBy({ by: ['targetId'], where: { targetType: 'moment', targetId: { in: rows.map((m) => m.id) }, status: 0 }, _count: { _all: true } }),
+    ]);
+    const umap = new Map(users.map((u) => [u.id.toString(), u]));
+    const rmap = new Map(reports.map((r) => [r.targetId.toString(), r._count._all]));
+    const images = (s: string): string[] => { try { const a = JSON.parse(s); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
+    return {
+      list: rows.map((m) => ({
+        id: m.id, type: m.type, content: m.content, images: images(m.images), videoUrl: m.videoUrl, coverUrl: m.coverUrl,
+        cityName: m.cityName, likeCount: m.likeCount, commentCount: m.commentCount, status: m.status, createdAt: m.createdAt,
+        user: umap.get(m.userId.toString()) ?? null, pendingReports: rmap.get(m.id.toString()) ?? 0,
+      })),
+      nextBeforeId: rows.length === 30 ? rows[rows.length - 1].id : null,
+    };
   }
 
   async setUserStatus(userId: bigint, status: number) {
@@ -212,8 +279,10 @@ export class AdminService {
 
   // ---------- 动态管理 ----------
 
-  async hideMoment(momentId: bigint) {
-    await this.prisma.moment.update({ where: { id: momentId }, data: { status: 1 } });
-    return { ok: true };
+  /** 隐藏一条动态（hidden = false 是恢复）。隐藏时这条动态没处理的举报一起记成已处理 */
+  async hideMoment(momentId: bigint, hidden = true) {
+    await this.prisma.moment.update({ where: { id: momentId }, data: { status: hidden ? 1 : 0 } });
+    if (hidden) await this.prisma.report.updateMany({ where: { targetType: 'moment', targetId: momentId, status: 0 }, data: { status: 1, result: 'delete' } });
+    return { ok: true, status: hidden ? 1 : 0 };
   }
 }

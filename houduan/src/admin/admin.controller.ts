@@ -478,9 +478,17 @@ export class AdminController {
 
   // ---------- 动态 ----------
 
+  /** 动态列表：status = 0 正常 | 1 已隐藏 | 不传全部；who = 短号或用户 id；beforeId 往前翻 */
+  @Get('moments')
+  @UseGuards(AdminGuard)
+  moments(@Query('status') status?: string, @Query('who') who?: string, @Query('beforeId') beforeId?: string) {
+    return this.admin.listMoments({ status, who, beforeId });
+  }
+
+  /** 隐藏一条动态；{ hidden: false } 是恢复（不传 = 隐藏） */
   @Post('moments/:id/hide')
   @UseGuards(AdminGuard)
-  hideMoment(@Param('id') id: string) {
-    return this.admin.hideMoment(BigInt(id));
+  hideMoment(@Param('id') id: string, @Body() body?: { hidden?: boolean }) {
+    return this.admin.hideMoment(BigInt(id), body?.hidden !== false);
   }
 }

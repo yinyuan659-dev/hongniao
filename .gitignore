@@ -14,6 +14,8 @@ AI进度文档.md
 AI红娘App-开发文档*.md
 # 带测试号设备号的测试文件（知道设备号就能登录测试号），只放在本机
 deploy/dev_*.json
+# 平台后台的实测截图：上面有真实用户的昵称、6 位 ID、牵豆余额和日志里的来源地址，仓库是公开的，只放在本机
+design/live/admin-*.png
 deploy/m1_test.sh
 deploy/m1_final.sh
 *.jks
@@ -22,6 +24,8 @@ deploy/m1_final.sh
 *.mobileprovision
 # 苹果发布证书的私钥、证书请求、证书（丢了或泄露了都很麻烦），只放在本机
 ios/signing/
+# 支付宝、微信支付的应用私钥、证书、密钥工具（私钥泄露 = 别人能用我们的名义调收款接口），仓库是公开的，只放在本机
+paytools/
 
 # ---- 构建产物 ----
 dist/
