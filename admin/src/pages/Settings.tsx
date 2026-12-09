@@ -3,14 +3,22 @@ import { get, put } from '../api';
 import { Page, Status, Switch, askText, confirmBox, fail, fmt, toast, useLoad } from '../ui';
 
 /**
- * 开关与参数：真人认证门槛、每日推荐和喜欢、视频见面的价格、旅行（默认领队、默认返佣比例）、通话画质。
+ * 开关与参数：真人认证门槛、充值开关、每日推荐和喜欢、视频见面的价格、旅行（默认领队、默认返佣比例）、通话画质。
  * 都是「改了就生效」，后端最多 30 秒读到新值。App 版本（提示更新 / 强制更新）单独一页。
  */
 interface Match { dailyRecs: number; dailyLikes: number; videoNeedLike: boolean }
 interface TripCfg { defaultLeader: { id: string; shortId: string | null; nickname: string } | null; defaultRate: number }
 interface CallCfg { width: number; height: number; fps: number; bitrate: number }
+/** 充值：开关、服务器上支付宝配没配好（没配好时开不了，alipayWhy 是原因）、两张证书哪天到期 */
+interface PayCfg { topupOn: boolean; alipayReady: boolean; alipayWhy: string; appId: string; sellerId: string; appCertExpire: string | null; alipayCertExpire: string | null; amounts: number[] }
 
 export function SettingsPage() {
+  const pay = useLoad(() => get<PayCfg>('/pay/config'), []);
+  const setTopup = async (on: boolean) => {
+    if (on && !(await confirmBox('打开充值？', '打开后，用户在网页版就能用支付宝充值牵豆了（iPhone 的 App 里不会出现）。钱直接进公司的支付宝。', { ok: '打开' }))) return;
+    if (!on && !(await confirmBox('关掉充值？', '关掉后不能再下新的充值单。已经在付款的那些单不受影响：付了照样到账。', { ok: '关掉', danger: true }))) return;
+    try { pay.setData(await put('/pay/config', { topupOn: on })); toast(on ? '已打开，最多 30 秒生效' : '已关掉，最多 30 秒生效'); } catch (e) { fail(e); }
+  };
   const kyc = useLoad(() => get<{ required: boolean }>('/kyc/config'), []);
   const match = useLoad(() => get<Match>('/match/config'), []);
   const fee = useLoad(() => get<{ videoPerMin: string }>('/call/fee'), []);
@@ -56,6 +64,27 @@ export function SettingsPage() {
             </div>
           </div>
           <div className="card">
+            <div className="card-hd">充值牵豆<small>支付宝 · 电脑网站支付、手机网站支付</small></div>
+            <div className="card-bd rows">
+              <div className="row">
+                <div>
+                  <b>允许用户充值</b>
+                  <p>档位 {pay.data?.amounts.join('、') ?? '…'} 元，1 元 = 1 牵豆（支付宝收的 1% 手续费平台出）。订单 15 分钟不付自动关。退款在「支付 → 订单」里做。</p>
+                </div>
+                {pay.data ? <Switch on={pay.data.topupOn} onChange={setTopup} disabled={!pay.data.alipayReady && !pay.data.topupOn} /> : <small>…</small>}
+              </div>
+              <div className="row">
+                <div>
+                  <b>服务器上的支付宝</b>
+                  {pay.data?.alipayReady
+                    ? <p>已配好。AppID {pay.data.appId}，收款方 {pay.data.sellerId}。应用证书 {fmt(pay.data.appCertExpire)} 到期，支付宝证书 {fmt(pay.data.alipayCertExpire)} 到期（到期前要换新的，不然收不了款）。</p>
+                    : <p>{pay.data ? `没配好，充值开不了：${pay.data.alipayWhy}` : '…'}</p>}
+                </div>
+                {pay.data && <span className={'tag ' + (pay.data.alipayReady ? 'green' : 'red')}>{pay.data.alipayReady ? '已就绪' : '没配好'}</span>}
+              </div>
+            </div>
+          </div>
+          <div className="card">
             <div className="card-hd">每日推荐、喜欢、视频见面</div>
             <div className="card-bd rows">
               <div className="row"><div><b>每天推荐几位</b><p>每天上午 10 点换一批。1～10。</p></div><b>{match.data?.dailyRecs ?? '…'}</b>
@@ -91,7 +120,7 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
-      <Status loading={false} error={kyc.error || match.error || fee.error || trip.error || call.error} empty={false} />
+      <Status loading={false} error={kyc.error || pay.error || match.error || fee.error || trip.error || call.error} empty={false} />
     </Page>
   );
 }

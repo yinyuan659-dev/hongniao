@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { FEE_RATE_BP, MICRO, PRICES, split4, yuan2, yuan4 } from './ai-price';
 import { beans, getVideoPriceMicro } from '../common/video-fee';
+import { canTopup } from '../common/pay-gate';
+import { TOPUP_AMOUNTS } from '../pay/pay.rules';
 
 /** 明细里每个功能显示成什么名字 */
 const FEATURE_TITLE: Record<string, string> = {
@@ -24,7 +26,12 @@ const LEDGER_TITLE: Record<string, string> = {
   recover: '刷脸找回',
   /** 并号：这个号作废，余额转到了原来的账号 */
   merge: '转到原来的账号',
+  /** 充值退款（平台后台发起的）：退多少钱、扣回多少牵豆。refKey 是退款单号。见 pay/pay.core.ts */
+  refund: '充值退款',
 };
+
+/** 进账流水（type = topup）的 refKey 是这个开头的，不是充值：是退款没退成、把扣掉的牵豆加回去的那一笔 */
+const REFUND_BACK = 'refund-back:';
 
 /** 明细标题后面跟的数量：深聊是几轮，推荐理由是写了几位 */
 function countSuffix(feature: string, count: number): string {
@@ -61,10 +68,13 @@ export class AiWalletService {
       autoFallback: w.autoFallback,
       /** 手续费百分比 */
       feePercent: FEE_RATE_BP / 100,
-      /** 收款通道还没接：充值页只能看 */
-      canTopup: false,
+      /**
+       * 现在能不能充值：服务器上支付宝配好了、后台的充值开关也开着才是 true（common/pay-gate.ts）。
+       * 这只说明「服务器能收款」；页面上出不出付款按钮还要看在哪打开的（iPhone 的 App 里一律不出，见网页 AiTopupPage）。
+       */
+      canTopup: await canTopup(this.prisma),
       /** 充值页的档位（牵豆 = 元）：最少充 1 */
-      topupAmounts: [1, 5, 10, 30, 50, 100],
+      topupAmounts: TOPUP_AMOUNTS,
       /** 视频见面每分钟多少牵豆（只有男方付）；「0」= 不收费。充值页「牵豆能干什么」里显示 */
       videoPerMin: beans(await getVideoPriceMicro(this.prisma)),
       model: process.env.AI_MODEL ?? 'deepseek-flash',
@@ -246,7 +256,7 @@ export class AiWalletService {
       ...topups.map((t) => ({
         kind: 'topup' as const,
         groupKey: '',
-        title: '充值',
+        title: t.refKey.startsWith(REFUND_BACK) ? '退款没成功 · 牵豆退回' : '充值',
         time: t.createdAt,
         ownKey: false,
         cost: '',
@@ -256,8 +266,9 @@ export class AiWalletService {
       })),
     ].sort((a, b) => b.time.getTime() - a.time.getTime());
 
-    const spend = [...groups.values()].reduce((s, g) => s + g.cost + g.fee, 0) + charges.reduce((s, c) => s - Number(c.amount), 0);
-    const topup = topups.reduce((s, t) => s + Number(t.amount), 0);
+    // 「花掉」里不算充值退款扣回去的（那不是花的）；「充值」里不算退款没成功加回来的（那不是充的）。两笔在明细里照样各显示一条
+    const spend = [...groups.values()].reduce((s, g) => s + g.cost + g.fee, 0) + charges.reduce((s, c) => s - (c.type === 'refund' ? 0 : Number(c.amount)), 0);
+    const topup = topups.reduce((s, t) => s + (t.refKey.startsWith(REFUND_BACK) ? 0 : Number(t.amount)), 0);
     return { month: label, spend: yuan4(spend), topup: (topup / MICRO).toFixed(2), items };
   }
 

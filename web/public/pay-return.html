@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>充值牵豆</title>
+  <style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;background:#fff8f4;color:#8a7a80;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}</style>
+</head>
+<body>
+  正在返回…
+  <script>
+    // 支付宝付完（或者在收银台点了返回）以后跳回这里。付完跳回来时网址后面带 ?out_trade_no=订单号&trade_no=…&sign=…（支付宝自己加的）。
+    // 这里只负责把订单号取出来，转进网页端的结果页 /#/pay/result；到没到账由结果页去问我们自己的服务器，网址里带的东西一概不信。
+    // 中途点返回回来的没有带订单号：结果页会用跳去支付宝之前记在这个浏览器里的那一单。
+    (function () {
+      var no = '';
+      try { no = new URL(location.href).searchParams.get('out_trade_no') || ''; } catch (e) { /* 取不到就算了 */ }
+      location.replace('/#/pay/result' + (/^P[0-9]{12}[0-9A-Z]{12}$/.test(no) ? '?no=' + no : ''));
+    })();
+  </script>
+</body>
+</html>

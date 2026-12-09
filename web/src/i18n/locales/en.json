@@ -246,6 +246,7 @@
   "register.needAge": "Please select your age",
   "register.needGender": "Please select your gender",
   "register.avatarUploadFailed": "Avatar upload failed",
+  "register.avatarBad": "This picture can't be used. Please pick a JPG or PNG image, such as a screenshot",
   "register.pickAvatar": "Tap to choose avatar",
   "register.male": "Male",
   "register.female": "Female",

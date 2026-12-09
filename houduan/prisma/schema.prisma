@@ -1038,3 +1038,119 @@ model OpLog {
   @@index([createdAt])
   @@map("op_log")
 }
+
+/// 订单（2026-12-09，支付底座）：所有「用户付钱」的事都记在这一张表里，规矩见 src/pay/pay.service.ts。
+/// 第 1 步只有「充值牵豆、平台的支付宝收、通知自动确认」这一种；表是按后面几步设计的，到时不用重建：
+/// 领队收旅行款（定金 / 尾款 / 全款；领队自己的商户号、领队自己的收款码〔手动确认〕）、谢媒。
+/// 金额都是「分」的整数。入账只认支付通道发给服务器的通知（或者服务器主动查单），不认页面跳回来带的参数。
+model PayOrder {
+  id          BigInt    @id @default(autoincrement())
+  /// 订单号（给支付通道的 out_trade_no）：P + 北京时间 yyMMddHHmmss + 12 位随机
+  orderNo     String    @unique @map("order_no") @db.VarChar(32)
+  /// 付款人
+  userId      BigInt    @map("user_id")
+  /// 业务：topup 充值牵豆；以后 trip_deposit 旅行定金 | trip_balance 旅行尾款 | trip_full 旅行全款 | thanks 谢媒
+  biz         String    @db.VarChar(16)
+  /// 业务对象的 id（充值是 0；旅行是线路 id…）
+  bizId       BigInt    @default(0) @map("biz_id")
+  /// 收款方：platform 平台；以后 leader_merchant 领队自己的商户号 | leader_qr 领队自己的收款码
+  payee       String    @default("platform") @db.VarChar(16)
+  /// 收款的领队（收款方不是平台时）
+  payeeUserId BigInt?   @map("payee_user_id")
+  /// 确认方式：auto 支付通道的通知 / 查单 | manual 人点的（领队点「收到了」）
+  confirmMode String    @default("auto") @map("confirm_mode") @db.VarChar(8)
+  /// 通道：alipay_pc 支付宝电脑网站支付 | alipay_wap 支付宝手机网站支付；以后微信、苹果内购、收款码
+  channel     String    @db.VarChar(16)
+  /// 应付金额（分）
+  amount      Int
+  /// 平台服务费（分）。平台先不抽成（用户 2026-12-09 定的），现在恒为 0
+  platformFee Int       @default(0) @map("platform_fee")
+  /// 充值到账多少牵豆（微元）。和付款金额分开存：现在是 1 元到 1 牵豆（支付宝 1% 手续费平台出）；不是充值的订单是 0
+  creditMicro BigInt    @default(0) @map("credit_micro")
+  /// pending 待付款 | paid 已付款 | closed 已关闭 | claimed 用户说付了、等确认（手动）| dispute 有争议（手动）| part_refund 部分退款 | refunded 已退款
+  status      String    @default("pending") @db.VarChar(12)
+  /// 通道那边的交易号（支付宝 trade_no）
+  tradeNo     String    @default("") @map("trade_no") @db.VarChar(64)
+  /// 付款人在通道那边的编号（支付宝的买家编号，有纠纷时用）
+  buyerId     String    @default("") @map("buyer_id") @db.VarChar(64)
+  /// 付款时间（通道给的）
+  paidAt      DateTime? @map("paid_at")
+  /// 是怎么确认付了款的：notify 通道的通知 | query 服务器主动查单 | admin:管理员编号 | leader:用户 id
+  confirmedBy String    @default("") @map("confirmed_by") @db.VarChar(32)
+  confirmedAt DateTime? @map("confirmed_at")
+  /// 过了这个时间还没付就关（下单后 15 分钟）
+  expireAt    DateTime  @map("expire_at")
+  /// 为什么关的：timeout 到点没付 | user 用户取消 | admin
+  closeReason String    @default("") @map("close_reason") @db.VarChar(16)
+  closedAt    DateTime? @map("closed_at")
+  /// 已经退了多少（分）。退款成功了才加
+  refunded    Int       @default(0)
+  /// 标题（给通道的 subject，也给人看）
+  title       String    @db.VarChar(60)
+  /// 下单时的来源地址
+  ip          String    @default("") @db.VarChar(64)
+  /// 从哪下的单：web 浏览器 | android 安卓 App 跳到浏览器
+  client      String    @default("") @db.VarChar(16)
+  /// 下单时的客户端特征（User-Agent）
+  ua          String    @default("") @db.VarChar(300)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId, id])
+  @@index([status, expireAt])
+  @@index([biz, bizId])
+  @@index([payeeUserId, id])
+  @@map("pay_order")
+}
+
+/// 退款单：只能由管理员在平台后台发起。充值的退款：退多少钱、扣回多少牵豆，牵豆不够扣就不让退。
+model PayRefund {
+  id         BigInt    @id @default(autoincrement())
+  /// 退款单号（给支付通道的 out_request_no）：R + 北京时间 + 12 位随机。同一个单号重复提交通道不会多退
+  refundNo   String    @unique @map("refund_no") @db.VarChar(32)
+  orderId    BigInt    @map("order_id")
+  orderNo    String    @map("order_no") @db.VarChar(32)
+  userId     BigInt    @map("user_id")
+  /// 退多少（分）
+  amount     Int
+  /// 这次扣回了多少牵豆（微元）
+  debitMicro BigInt    @default(0) @map("debit_micro")
+  reason     String    @db.VarChar(100)
+  /// processing 处理中（已经扣了牵豆、通道那边还没有明确结果）| success 退成了 | failed 没退成（牵豆已经加回去）
+  status     String    @default("processing") @db.VarChar(12)
+  /// 没退成的原因 / 通道回的话
+  note       String    @default("") @db.VarChar(200)
+  /// 哪个管理员操作的
+  adminId    Int       @map("admin_id")
+  doneAt     DateTime? @map("done_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([orderId])
+  @@index([status, id])
+  @@map("pay_refund")
+}
+
+/// 支付通道发来的每一条通知都留底（验签过没过、怎么处理的），对账和有纠纷时查。只追加。
+model PayNotify {
+  id          BigInt   @id @default(autoincrement())
+  /// 通道：alipay
+  channel     String   @db.VarChar(16)
+  /// 通知里的订单号（没有就是空）
+  orderNo     String   @default("") @map("order_no") @db.VarChar(64)
+  /// 通知里的交易状态（支付宝 trade_status）
+  tradeStatus String   @default("") @map("trade_status") @db.VarChar(32)
+  /// 验签过没过
+  verified    Boolean  @default(false)
+  /// 怎么处理的：credited 入了账 | dup 早就入过了 | ignored 这种状态不用处理 | rejected 核对不上（原因在 note）| error 处理时出错
+  result      String   @default("") @db.VarChar(16)
+  note        String   @default("") @db.VarChar(200)
+  /// 通知原文（全部参数，JSON）
+  body        String   @db.Text
+  /// 来源地址
+  ip          String   @default("") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([orderNo])
+  @@map("pay_notify")
+}

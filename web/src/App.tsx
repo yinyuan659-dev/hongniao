@@ -37,6 +37,7 @@ import { CardPage } from './pages/Card';
 import { DeepChatPage } from './pages/DeepChat';
 import { AiFeePage, AiKeyPage, AiLedgerPage, AiTopupPage } from './pages/AiFee';
 import { LikesPage } from './pages/Likes';
+import { PayGoPage, PayResultPage } from './pages/Pay';
 import { MatchHost } from './match';
 import { t } from './i18n';
 
@@ -261,6 +262,9 @@ export function App() {
         <Route path="/ai-fee/ledger" element={<AiLedgerPage />} />
         <Route path="/ai-fee/topup" element={<AiTopupPage />} />
         <Route path="/ai-fee/key" element={<AiKeyPage />} />
+        {/* 充值（都不用登录）：在手机浏览器里给某个号充值（安卓 App、微信里不能直接付，带着一张充值凭条换到浏览器里付）；从支付宝跳回来看结果 */}
+        <Route path="/pay/go" element={<PayGoPage />} />
+        <Route path="/pay/result" element={<PayResultPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </HashRouter>

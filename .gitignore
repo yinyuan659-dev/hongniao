@@ -16,6 +16,8 @@ AI红娘App-开发文档*.md
 deploy/dev_*.json
 # 平台后台的实测截图：上面有真实用户的昵称、6 位 ID、牵豆余额和日志里的来源地址，仓库是公开的，只放在本机
 design/live/admin-*.png
+# 真的支付宝收银台的截图：上面有当时那张订单的付款二维码，只放在本机
+design/live/pay-live-cashier-*.png
 deploy/m1_test.sh
 deploy/m1_final.sh
 *.jks

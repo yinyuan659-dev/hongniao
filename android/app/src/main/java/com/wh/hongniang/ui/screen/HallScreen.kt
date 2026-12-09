@@ -214,6 +214,12 @@ private class HallJsBridge(
         main.post { if (!openMapApp(ctx, lat, lng, name)) GameLog.w("bridge.openMap rejected or failed") }
     }
 
+    /** 充值：用手机的系统浏览器打开我们自己的充值页（带一张充值凭条，不带登录身份）。见 [openOwnUrlInBrowser] */
+    @android.webkit.JavascriptInterface
+    fun openBrowser(url: String) {
+        main.post { if (!openOwnUrlInBrowser(ctx, url)) GameLog.w("bridge.openBrowser rejected or failed") }
+    }
+
     /**
      * 全屏打开一个网页（活动页、小游戏）：用独立的原生 WebView，不影响大厅页；orientation=landscape 时该页旋转为横屏。
      * 只开我们自己的网页（[Api.isOwnWebUrl]），别的地址不开。

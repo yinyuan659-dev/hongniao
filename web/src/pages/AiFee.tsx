@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { AiWalletView, Ic, Nav, PayOptions, useBack, useToast } from '../hn';
+import { copyText, openInBrowser, payEnv, payTopup } from '../pay';
 
 /**
  * 牵豆（2026-11-27 之前叫「AI 余额」，1 元 = 1 牵豆）：余额、AI 的付费方式（用牵豆 / 自己的 Key）、明细、充值、填 Key。
@@ -237,17 +238,93 @@ export function AiLedgerPage() {
 const AMOUNTS = [1, 5, 10, 30, 50, 100];
 
 /**
- * 充值牵豆：页面先做好，收款接好之前只能看（样稿 design/10-qiandou.html 第 3 组）。
- * 收款以后怎么接：安卓 / 网页走微信、支付宝；iOS 必须走苹果内购（App 里买、App 里用的额度不能用别的方式收款）。
+ * 充值牵豆（样稿 design/10-qiandou.html 第 3 组）。2026-12-09 接上了支付宝（电脑网站支付、手机网站支付），后端见 houduan/src/pay/。
+ * 服务器说能充（canTopup：支付宝配好了、后台的充值开关开着）以后，这一页按「在哪打开的」分四种（pay.ts 的 payEnv）：
+ *   普通浏览器：点「支付宝支付」→ 整页跳到支付宝 → 付完跳回 /#/pay/result。
+ *   微信里：微信打不开支付宝 → 点了去「换到浏览器里付」那一页（/pay/go，带一张充值凭条）。
+ *   安卓 App：App 没接支付宝的 App 支付 → 让 App 用系统浏览器打开 /pay/go；老版本 App 没有这个动作，就让用户复制链接。
+ *   iPhone App：**和没接收款以前一模一样，不出现任何付款入口**（App 里买虚拟商品只能苹果内购，也不能引导去别处付）。别在这一种里加任何东西。
+ * 到没到账只认服务器收到的支付宝通知，这一页只是回来以后刷新余额。
  * 充值买来的牵豆只能花，不能提现、不能转给别人、不过期——页面最底下写着，别删。
  */
 export function AiTopupPage() {
+  const nav = useNavigate();
   const back = useBack();
-  const [w] = useWallet();
+  const [w, , reload] = useWallet();
   const [amount, setAmount] = useState(1);
-  const can = !!w?.canTopup;
+  const [busy, setBusy] = useState(false);
+  /** 要拿到手机浏览器里打开的充值链接（安卓老版本 App 跳不了浏览器时，弹出来让用户复制） */
+  const [link, setLink] = useState('');
+  /** 已经把人送去浏览器付款了：回来以后隔几秒看一次余额，变多了就说一声 */
+  const [waiting, setWaiting] = useState(false);
+  const [toast, showToast] = useToast();
+  const env = payEnv();
+  const can = !!w?.canTopup && env !== 'ios_app';
   const amounts = w?.topupAmounts?.length ? w.topupAmounts : AMOUNTS;
   const videoPerMin = Number(w?.videoPerMin ?? 0);
+  const micro = w?.balanceMicro;
+
+  // 从浏览器 / 支付宝回到这一页时：刷新余额，按钮恢复成能点的样子。
+  // 点「支付」以后整页跳去了支付宝，用户按返回键回来时浏览器会把这一页原样恢复（连「请稍等…」的状态一起），
+  // 不在这里复位的话按钮就一直是灰的「请稍等…」（2026-12-09 用户真付第一笔时碰到的）。
+  useEffect(() => {
+    const on = () => {
+      if (document.visibilityState !== 'visible') return;
+      setBusy(false);
+      void reload();
+    };
+    document.addEventListener('visibilitychange', on);
+    window.addEventListener('pageshow', on);
+    return () => {
+      document.removeEventListener('visibilitychange', on);
+      window.removeEventListener('pageshow', on);
+    };
+  }, []);
+  // 送去浏览器付款以后：4 秒看一次余额，最多看 5 分钟
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, 4000);
+    const stop = window.setTimeout(() => setWaiting(false), 300_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [waiting]);
+  const before = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (micro === undefined) return;
+    if (waiting && before.current !== undefined && micro > before.current) {
+      showToast(`到账了，现在有 ${w?.balance} 牵豆`);
+      setWaiting(false);
+      setLink('');
+    }
+    before.current = micro;
+  }, [micro]);
+
+  const pay = async () => {
+    if (!can || busy) return;
+    setBusy(true);
+    try {
+      if (env === 'browser') {
+        // 回到这一页以后隔几秒看一次余额，变多了就提示「到账了」
+        setWaiting(true);
+        await payTopup(amount);
+        return; // 整页跳去支付宝了
+      }
+      // 微信、安卓 App：这里付不了，要一张充值凭条，换到手机浏览器里付
+      const t = await api<{ ticket: string; url: string }>('/pay/ticket', { method: 'POST' });
+      if (env === 'wechat') {
+        nav(`/pay/go?t=${t.ticket}&y=${amount}`);
+        return;
+      }
+      const url = `${t.url}&y=${amount}`;
+      setWaiting(true);
+      if (!openInBrowser(url)) setLink(url);
+    } catch (e) {
+      showToast((e as Error).message);
+    }
+    setBusy(false);
+  };
 
   return (
     <div className="hn-page">
@@ -283,11 +360,36 @@ export function AiTopupPage() {
           </div>
         </div>
 
-        {/* 这里原来有「怎么付：微信支付 / 支付宝」两行，2026-11-27 拿掉了（样稿 10-qiandou 里没有）：
-            这一页在 iOS 的 App 里也会打开，iOS 上只能用苹果内购，不能出现别的收款方式。收款接好以后按平台各放各的。 */}
-        <div className="hn-pad" style={{ marginTop: 18 }}><button className="hn-btn" disabled={!can}>支付 ¥{amount.toFixed(2)}</button></div>
+        {/* 这一页在 iPhone 的 App 里也会打开，那里只能用苹果内购，不能出现别的收款方式：
+            「支付宝」三个字、去浏览器付款的话，都只在 can（服务器能收款，而且不是 iPhone App）时才出现。 */}
+        {can && env === 'browser' && (
+          <div className="hn-pad" style={{ marginTop: 12 }}>
+            <div className="hn-glass" style={{ overflow: 'hidden' }}>
+              <div className="hn-lg" style={{ cursor: 'default' }}><span className="hn-sq"><Ic n="wallet" s={17} /></span><div className="hn-grow" style={{ fontSize: 14 }}>付款方式</div><span className="hn-t2">支付宝</span></div>
+            </div>
+          </div>
+        )}
+        <div className="hn-pad" style={{ marginTop: 18 }}>
+          {!can
+            ? <button className="hn-btn" disabled>支付 ¥{amount.toFixed(2)}</button>
+            : <button className="hn-btn" disabled={busy} onClick={pay}>{busy ? '请稍等…' : env === 'browser' ? `支付宝支付 ¥${amount.toFixed(2)}` : `去浏览器充值 ¥${amount.toFixed(2)}`}</button>}
+        </div>
+        {can && env === 'android_app' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>会打开手机浏览器，用支付宝付款；付完回到这里，牵豆自动到账</div>}
+        {can && env === 'wechat' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>微信里打不开支付宝，下一步教你换到手机浏览器里付款</div>}
         <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期</div>
       </div>
+
+      {link && (
+        <div className="mask" onClick={() => setLink('')}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h3>到手机浏览器里付款</h3>
+            <p>这个版本的 App 不能直接打开浏览器。点「复制链接」，到手机浏览器的地址栏里粘贴打开，用支付宝付款。链接 10 分钟内有效，付完回到这里，牵豆自动到账。</p>
+            <button className="btn" onClick={async () => showToast((await copyText(link)) ? '链接已复制' : '复制不了，请升级 App 后再试')}>复制链接</button>
+            <div className="muted" style={{ marginTop: 14, fontSize: 14, cursor: 'pointer' }} onClick={() => setLink('')}>关闭</div>
+          </div>
+        </div>
+      )}
+      {toast}
     </div>
   );
 }

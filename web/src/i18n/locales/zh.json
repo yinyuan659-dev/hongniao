@@ -246,6 +246,7 @@
   "register.needAge": "请选择年纪",
   "register.needGender": "请选择性别",
   "register.avatarUploadFailed": "头像上传失败",
+  "register.avatarBad": "这张图片用不了。请换一张 JPG 或 PNG 的图当头像，比如手机截图、微信里保存的图",
   "register.pickAvatar": "点击选择头像",
   "register.male": "男",
   "register.female": "女",

@@ -84,6 +84,18 @@ services:
       AMAP_KEY: ${AMAP_KEY:-}
       SRS_SERVER: ${SRS_SERVER:-}
       SRS_API: ${SRS_API:-}
+      # 支付宝收款（电脑网站支付、手机网站支付，证书方式；后端 src/pay/）。三样都在 .env 里配：
+      #   ALIPAY_APP_ID   应用的 AppID
+      #   ALIPAY_CERT_DIR 容器里放应用私钥和三个证书的目录，就是下面挂进来的 /run/alipay
+      #   ALIPAY_SELLER_ID 收款方的商户编号，可以不配（不配就用应用公钥证书上写的那个）
+      # 没配 = 充值关着，别的功能不受影响。
+      ALIPAY_APP_ID: ${ALIPAY_APP_ID:-}
+      ALIPAY_CERT_DIR: ${ALIPAY_CERT_DIR:-}
+      ALIPAY_SELLER_ID: ${ALIPAY_SELLER_ID:-}
+    volumes:
+      # 应用私钥和三个证书：放在宿主机的 /opt/hongniang/secrets/alipay/（不在 houduan/ 里：那个目录每次部署会整个删掉重传），
+      # 只读挂进容器，不进镜像、不进仓库。里面四个文件的名字见 src/pay/alipay.client.ts 开头。
+      - ./secrets/alipay:/run/alipay:ro
 
   # 通话流媒体（WHIP / WHEP）。信令不对外：App 走 https://gphnai.com/rtc/v1/whip|whep/，nginx 在内网转给本容器的 1985；
   # 对外只有音视频用的 UDP 8000（安全组要放行 UDP 8000，注意是 UDP 不是 TCP）。SRS 自带的管理接口（1985 上的 /api/v1/…）外面访问不到。

@@ -44,7 +44,9 @@ def collect_secrets():
         if m:
             secrets[m.group(1)] = name
     # 网址、仓库里的路径、文件名、IP、包名都不是密钥
-    public = re.compile(r'^(https?:|/|[\d.]+$|(design|deploy|android|ios|web|houduan)/)|\.(md|yml|json|sh|py|jks|com|git|apk|png|cer|p8|key)$|^(120\.55\.59\.158|com\.wh\.hongniang)$', re.I)
+    # 支付宝证书的文件名（下载下来就叫这个名字，凭据文档里列着）也不是密钥：2026-12-09 提交支付那一批时命中过
+    public = re.compile(r'^(https?:|/|[\d.]+$|(design|deploy|android|ios|web|houduan)/)|\.(md|yml|json|sh|py|jks|com|git|apk|png|cer|p8|key)$|^(120\.55\.59\.158|com\.wh\.hongniang)$'
+                        r'|^(alipayCertPublicKey_RSA2|alipayRootCert|appCertPublicKey_\d{16})$', re.I)
     for label, text in (('服务器凭据文档里的串', cred), ('企业资料文档里的串', ent)):
         for tok in set(re.findall(r'[A-Za-z0-9_\-+/=]{16,}', text)):
             # 公钥、证书指纹是公开信息（装了 App 的人都能读出来），纯十六进制的长串不算

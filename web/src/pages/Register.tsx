@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, getDeviceId, setDid, setToken, UserProfile } from '../api';
 import { useApp } from '../store';
 import { IcpFooter } from '../hn';
+import { toUploadImage } from '../image';
 import { t } from '../i18n';
 
 const AGES = Array.from({ length: 43 }, (_, i) => 18 + i); // 18 - 60
@@ -103,7 +104,8 @@ export function RegisterPage() {
       form.append('file', avatarFile);
       const uploadRes = await fetch('/api/upload/avatar', { method: 'POST', body: form });
       const uploadJson = await uploadRes.json();
-      if (uploadJson.code !== 0) throw new Error(uploadJson.msg || t('register.avatarUploadFailed'));
+      // 「不支持的文件类型」用户看不懂：换成说清楚要什么图的那一句
+      if (uploadJson.code !== 0) throw new Error(/不支持|not supported/i.test(String(uploadJson.msg)) ? t('register.avatarBad') : uploadJson.msg || t('register.avatarUploadFailed'));
 
       const r = await api<{ token: string; did?: string; user: UserProfile; inviter?: { id: string } | null }>('/auth/register', {
         method: 'POST',
@@ -135,10 +137,22 @@ export function RegisterPage() {
           </div>
           <input
             ref={fileRef} type="file" accept="image/*" hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0] ?? null;
-              setAvatarFile(f);
-              setAvatarPreview(f ? URL.createObjectURL(f) : '');
+            onChange={async (e) => {
+              const picked = e.target.files?.[0] ?? null;
+              // 同一张图再选一次也要有反应
+              e.target.value = '';
+              if (!picked) return;
+              setError('');
+              try {
+                // 服务器只收 JPG / PNG / WebP / GIF：别的格式（iPhone 的 HEIC 等）、太大的图，先在浏览器里转成 JPG 再传（image.ts）
+                const f = await toUploadImage(picked);
+                setAvatarFile(f);
+                setAvatarPreview(URL.createObjectURL(f));
+              } catch {
+                setAvatarFile(null);
+                setAvatarPreview('');
+                setError(t('register.avatarBad'));
+              }
             }}
           />
         </div>

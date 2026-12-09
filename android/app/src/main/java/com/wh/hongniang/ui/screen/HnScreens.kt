@@ -466,4 +466,34 @@ private class HnJsBridge(
         GameLog.d("bridge.openMap $lat,$lng")
         main.post { if (!openMapApp(ctx, lat, lng, name)) GameLog.w("bridge.openMap rejected or failed") }
     }
+
+    /** 充值：用手机的系统浏览器打开我们自己的充值页（带一张充值凭条，不带登录身份）。见 [openOwnUrlInBrowser] */
+    @android.webkit.JavascriptInterface
+    fun openBrowser(url: String) {
+        main.post { if (!openOwnUrlInBrowser(ctx, url)) GameLog.w("bridge.openBrowser rejected or failed") }
+    }
+}
+
+/**
+ * 用手机的系统浏览器打开我们自己的一个网页。现在只有充值用：App 里没接支付宝的 App 支付，不能在 App 里直接付款，
+ * 网页（/ai-fee/topup）向服务器要一张「充值凭条」，让 App 用系统浏览器打开 https://gphnai.com/#/pay/go?t=凭条，在浏览器里用支付宝付；
+ * 付完回到 App，网页自己刷新牵豆。凭条 10 分钟有效，只能用来给这个号下充值单（后端 src/pay/pay.service.ts）。
+ *
+ * 只开我们自己域名下的 https 网址（[Api.isOwnWebUrl]）；网址里带登录令牌（token=）的不开——交给别的 App 的网址里不能有登录身份。
+ * 开成了返回 true。
+ */
+fun openOwnUrlInBrowser(ctx: android.content.Context, url: String): Boolean {
+    val u = url.trim()
+    val hasToken = Regex("[?&#]token=", RegexOption.IGNORE_CASE).containsMatchIn(u)
+    if (u.length > 400 || !u.startsWith("https://") || !Api.isOwnWebUrl(u) || hasToken) {
+        GameLog.w("openOwnUrlInBrowser rejected")
+        return false
+    }
+    return runCatching {
+        ctx.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))
+                .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.onFailure { GameLog.w("openOwnUrlInBrowser failed: ${it.message}") }.isSuccess
 }

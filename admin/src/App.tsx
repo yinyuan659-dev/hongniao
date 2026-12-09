@@ -8,6 +8,7 @@ import { GroupsPage } from './pages/Groups';
 import { ReportsPage } from './pages/Reports';
 import { MomentsPage } from './pages/Moments';
 import { BadwordsPage, LogsPage } from './pages/Security';
+import { OrdersPage } from './pages/Pay';
 import { SettingsPage, VersionsPage } from './pages/Settings';
 
 /**
@@ -21,6 +22,7 @@ const MENU: [string, [string, string, string?][]][] = [
   ['用户', [['users', '用户列表']]],
   ['内容', [['reports', '举报处理', 'reports'], ['moments', '动态']]],
   ['旅行与活动', [['trips', '线路审核', 'trips'], ['events', '相亲活动'], ['groups', '群聊']]],
+  ['支付', [['orders', '订单', 'refunds']]],
   ['安全', [['logs', '操作日志'], ['badwords', '违法有害词']]],
   ['系统', [['settings', '开关与参数'], ['versions', 'App 版本']]],
 ];
@@ -80,7 +82,7 @@ function Login({ onDone }: { onDone: () => void }) {
 export function App() {
   const [authed, setAuthed] = useState(!!getToken());
   const [route, setRoute] = useState<Route>(parseHash());
-  /** 菜单上的红色数字：等审核的线路（含领队介绍）、没处理的举报 */
+  /** 菜单上的红色数字：等审核的线路（含领队介绍）、没处理的举报、还在「处理中」的退款 */
   const [badges, setBadges] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -95,7 +97,9 @@ export function App() {
     Promise.all([
       get<{ counts: Record<string, number>; intros: unknown[] }>('/trips', { cat: 'review', size: 10 }).catch(() => null),
       get<unknown[]>('/reports', { status: 0 }).catch(() => null),
-    ]).then(([t, r]) => setBadges({ trips: (t?.counts?.review ?? 0) + (t?.intros?.length ?? 0), reports: r?.length ?? 0 }));
+      // 卡在「处理中」的退款（牵豆扣了、支付宝还没有明确结果）
+      get<{ counts: Record<string, number> }>('/pay/orders', { size: 1 }).catch(() => null),
+    ]).then(([t, r, p]) => setBadges({ trips: (t?.counts?.review ?? 0) + (t?.intros?.length ?? 0), reports: r?.length ?? 0, refunds: p?.counts?.refundProcessing ?? 0 }));
   }, []);
   // 进来取一次；之后每分钟取一次、换页面时取一次（审完一条、处理完一条以后数字跟着变）
   useEffect(() => {
@@ -115,7 +119,7 @@ export function App() {
   const props = { query: route.query, onChanged: refreshBadges };
   const page = {
     users: <UsersPage {...props} />, reports: <ReportsPage {...props} />, moments: <MomentsPage {...props} />,
-    trips: <TripsPage {...props} />, events: <EventsPage {...props} />, groups: <GroupsPage {...props} />,
+    trips: <TripsPage {...props} />, events: <EventsPage {...props} />, groups: <GroupsPage {...props} />, orders: <OrdersPage {...props} />,
     logs: <LogsPage {...props} />, badwords: <BadwordsPage />, settings: <SettingsPage />, versions: <VersionsPage />,
   }[route.page] ?? <UsersPage {...props} />;
 

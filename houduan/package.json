@@ -21,6 +21,7 @@
     "@nestjs/platform-ws": "^10.4.15",
     "@nestjs/websockets": "^10.4.15",
     "@prisma/client": "^5.22.0",
+    "alipay-sdk": "4.14.0",
     "bcryptjs": "^2.4.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
