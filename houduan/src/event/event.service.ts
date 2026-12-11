@@ -10,6 +10,7 @@ import { spamReason } from '../common/spam-filter';
 import { checkText } from '../common/badwords';
 import { EVENT_AI_PROMPT, eventAiInput } from './event.prompt';
 import { PlaceService, cityOf, distanceKm, wgsToGcj } from './place.service';
+import { PAY_NOTICE_KINDS, payNoticeLinks } from '../pay/pay-notice';
 
 /**
  * 同城相亲活动（第 3 步，样稿 design/15-event.html，用户 2026-11-29 过关）。
@@ -53,6 +54,8 @@ const TIMER_MAX_MS = 2_147_000_000;
 /** 提醒是哪一种（存在 notification.title 里） */
 export type NoticeTitle = '新活动' | '时间改了' | '地点改了' | '取消了' | '被下架';
 const NOTICE_SUB: Record<string, string> = { 新活动: 'new', 时间改了: 'time', 地点改了: 'place', 取消了: 'cancel', 被下架: 'off' };
+/** 消息页「提醒」那一行里算哪几类：相亲活动的（event）+ 旅行款、收款码的（pay、payee，2026-12-09 并进来的） */
+const NOTICE_KINDS: string[] = ['event', ...PAY_NOTICE_KINDS];
 
 type EventRow = Prisma.EventGetPayload<object>;
 type Person = { id: bigint; nickname: string; avatar: string; gender: number };
@@ -693,38 +696,49 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
 
   // ---------- 提醒：列表、设置 ----------
 
-  /** 消息页「活动提醒」那一行：没看的有几条、最新一条。一条都没收到过 last 是 null（那一行不显示） */
+  /**
+   * 消息页「提醒」那一行：没看的有几条、最新一条。一条都没收到过 last 是 null（那一行不显示）。
+   * 2026-12-09 起这一行里不只有相亲活动的提醒，旅行款、收款码的提醒也并进来了（NOTICE_KINDS；为什么并在一起见 pay/pay-notice.ts）。
+   */
   async noticeSummary(userId: bigint) {
     const [unread, last] = await Promise.all([
-      this.prisma.notification.count({ where: { userId, kind: 'event', isRead: false } }),
-      this.prisma.notification.findFirst({ where: { userId, kind: 'event' }, orderBy: { id: 'desc' }, select: { title: true, body: true, createdAt: true } }),
+      this.prisma.notification.count({ where: { userId, kind: { in: NOTICE_KINDS }, isRead: false } }),
+      this.prisma.notification.findFirst({ where: { userId, kind: { in: NOTICE_KINDS } }, orderBy: { id: 'desc' }, select: { title: true, body: true, createdAt: true } }),
     ]);
     return { unread, last };
   }
 
-  /** 提醒列表（新的在前，一次 30 条，beforeId 往前翻）。取了就算看过 */
+  /** 提醒列表（新的在前，一次 30 条，beforeId 往前翻）。取了就算看过。相亲活动的、旅行款和收款码的混在一起按时间排 */
   async notices(userId: bigint, beforeId?: bigint) {
     const rows = await this.prisma.notification.findMany({
-      where: { userId, kind: 'event', ...(beforeId ? { id: { lt: beforeId } } : {}) }, orderBy: { id: 'desc' }, take: 30,
+      where: { userId, kind: { in: NOTICE_KINDS }, ...(beforeId ? { id: { lt: beforeId } } : {}) }, orderBy: { id: 'desc' }, take: 30,
     });
     if (rows.some((r) => !r.isRead)) {
-      await this.prisma.notification.updateMany({ where: { userId, kind: 'event', isRead: false }, data: { isRead: true } });
+      await this.prisma.notification.updateMany({ where: { userId, kind: { in: NOTICE_KINDS }, isRead: false }, data: { isRead: true } });
       // 消息页那一行的红点、底部「消息」的数字要跟着变
       await this.registry.deliver([userId], { op: 'conv_refresh' }).catch(() => undefined);
     }
-    const ids = [...new Set(rows.map((r) => r.refId))];
+    const ids = [...new Set(rows.filter((r) => r.kind === 'event').map((r) => r.refId))];
     const events = ids.length ? await this.prisma.event.findMany({ where: { id: { in: ids } } }) : [];
     const me = await this.viewer(userId);
     const cards = await this.cards(events, me);
     const cmap = new Map(cards.map((c) => [c.id.toString(), c]));
-    return rows.map((r) => ({
-      id: r.id,
-      /** new 新活动 | time 时间改了 | place 地点改了 | cancel 取消了 | off 被下架 */
-      sub: NOTICE_SUB[r.title] ?? 'new',
-      title: r.title, body: r.body, at: r.createdAt, unread: !r.isRead,
-      /** 那个活动现在的样子；已经删掉了就是 null */
-      event: cmap.get(r.refId.toString()) ?? null,
-    }));
+    const links = await payNoticeLinks(this.prisma, userId, rows);
+    return rows.map((r) => {
+      const isEvent = r.kind === 'event';
+      return {
+        id: r.id,
+        /** 哪一类：event 相亲活动 | pay 旅行款 | payee 收款码 */
+        kind: r.kind,
+        /** 相亲活动的：new 新活动 | time 时间改了 | place 地点改了 | cancel 取消了 | off 被下架；旅行款 / 收款码的就是 pay / payee */
+        sub: isEvent ? NOTICE_SUB[r.title] ?? 'new' : r.kind,
+        title: r.title, body: r.body, at: r.createdAt, unread: !r.isRead,
+        /** 相亲活动的提醒：那个活动现在的样子；已经删掉了就是 null。别的提醒没有 */
+        event: isEvent ? cmap.get(r.refId.toString()) ?? null : null,
+        /** 旅行款 / 收款码的提醒：点了去网页里的哪一页；没地方可去是 null。相亲活动的提醒不用它（点了去活动详情） */
+        link: isEvent ? null : links.get(r.id.toString()) ?? null,
+      };
+    });
   }
 
   /** 提醒设置 */

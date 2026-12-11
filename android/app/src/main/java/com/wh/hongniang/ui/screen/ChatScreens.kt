@@ -416,11 +416,12 @@ fun MessagesScreen(
             item("likes") { LikeEntries(sum, onNav) }
             items(rows, key = { it?.let { c -> "c-${c.id}" } ?: "event-notice" }) { c ->
                 if (c == null) {
-                    // 活动提醒：橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
+                    // 提醒（原来叫「活动提醒」；2026-12-09 旅行款、收款码的提醒也并进了这一行，接口没变）：
+                    // 橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
                     MsgListRow(
                         onClick = { onNav(hnH5("/event/notices")) },
                         leading = { EventNoticeAvatar(54) },
-                        title = { Text("活动提醒", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+                        title = { Text("提醒", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
                         end = fmtChatTime(noticeLast?.createdAt),
                         sub = noticeLast?.body?.ifEmpty { noticeLast.title }.orEmpty(),
                         badge = { com.wh.hongniang.ui.RoundBadge(notice?.unread ?: 0, Modifier.padding(start = 8.dp)) },
@@ -1048,7 +1049,8 @@ fun ChatRoomScreen(
         // 线路群顶上钉着这条线路，点了看线路详情（网页；?from=group 让那一页的「进入群聊」直接退回这里，不再叠一层聊天页）。
         val tripId = g?.takeIf { isGroup && it.kind == "trip" }?.refId?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() && it != "0" }
         if (tripId != null) {
-            TripPinCard(tripId, reloadKey = "$reopen-${g?.state}") { onNav(hnH5("/trip/$tripId?from=group")) }
+            // HnEvents.version：从网页回来（比如刚在付款页点了「我付了」）卡片上那行小字要重新取
+            TripPinCard(tripId, reloadKey = "$reopen-${g?.state}-${HnEvents.version}", onLink = { onNav(hnH5(it)) }) { onNav(hnH5("/trip/$tripId?from=group")) }
         }
         // 活动群顶上钉着这个活动（时间、集合地点、费用），点了看活动详情。发起人改了时间 / 地点，群里会出一行灰字，数到多了一行就重新取
         val eventId = g?.takeIf { isGroup && it.kind == "event" }?.refId?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() && it != "0" }

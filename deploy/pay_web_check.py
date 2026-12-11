@@ -13,6 +13,9 @@ import io, json, os, sys
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
+# 「逐个像素比」之前等页面画稳的时间（毫秒）。查问题时可以设 $env:HN_SETTLE_MS='0' 看不等会怎样
+SETTLE_MS = int(os.environ.get('HN_SETTLE_MS', '400'))
+
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -166,7 +169,8 @@ def main():
             body = topup(P)
             btn = P.locator('button.hn-btn')
             ok('收款还在开通' in body and btn.inner_text() == '支付 ¥1.00' and btn.is_disabled(), '有「收款还在开通」的提示，按钮是灰的「支付 ¥1.00」', body[:120])
-            ok('支付宝' not in body and '浏览器' not in body, '页面上没有「支付宝」「浏览器」这些字')
+            ok('支付宝' not in body and '浏览器' not in body and '不退款' not in body, '页面上没有「支付宝」「浏览器」「不退款」这些字（充不了的时候不说退不退）')
+            P.wait_for_timeout(SETTLE_MS)
             before = P.screenshot()
             c.close()
 
@@ -176,8 +180,31 @@ def main():
             body = topup(P)
             btn = P.locator('button.hn-btn')
             ok('收款还在开通' in body and btn.inner_text() == '支付 ¥1.00' and btn.is_disabled(), '还是「收款还在开通」，按钮还是灰的「支付 ¥1.00」', body[:120])
-            ok('支付宝' not in body and '浏览器' not in body, '页面上没有「支付宝」「浏览器」这些字')
-            ok(P.screenshot() == before, '截图和第 1 种逐个像素一样')
+            ok('支付宝' not in body and '浏览器' not in body and '不退款' not in body, '页面上没有「支付宝」「浏览器」「不退款」这些字')
+            P.wait_for_timeout(SETTLE_MS)
+            after = P.screenshot()
+            # 两张截图要一样。**容许渲染噪点**：这一页的底色是渐变，浏览器每次画出来会有极小的差别——整页散着、每个颜色通道最多差 1～2（满分 255）。
+            # 2026-12-09 量过三次都是这样（两张图肉眼完全一样）；加等待只是少碰到，没有根治。真有一个字、一个按钮不一样，那一块会差几十上百。
+            # 所以：每个通道最多差 NOISE 以内算一样；超过就不过，并把两张图留下、说出差在哪。
+            NOISE = 3
+            where, same = '', after == before
+            if not same:
+                from PIL import Image, ImageChops
+                a, z = Image.open(io.BytesIO(before)).convert('RGB'), Image.open(io.BytesIO(after)).convert('RGB')
+                if a.size != z.size:
+                    where = '大小不同 %s / %s' % (a.size, z.size)
+                else:
+                    d = ImageChops.difference(a, z)
+                    worst = max(hi for _, hi in d.getextrema())
+                    same = worst <= NOISE
+                    where = '差异范围（左,上,右,下，2 倍像素）%s，每个颜色通道最多差 %d / 255' % (d.getbbox(), worst)
+                    if same:
+                        print('    （两张图只有渲染噪点：%s）' % where)
+                if not same:
+                    os.makedirs(SHOTS, exist_ok=True)
+                    open(os.path.join(SHOTS, '_diff-1-off.png'), 'wb').write(before)
+                    open(os.path.join(SHOTS, '_diff-2-ios.png'), 'wb').write(after)
+            ok(same, '截图和第 1 种一样（逐个像素比，只容许每个通道差 %d 以内的渲染噪点）' % NOISE, where)
             btn.click(force=True)
             P.locator('.hn-tile', has_text='30').click()
             P.wait_for_timeout(600)
@@ -192,6 +219,7 @@ def main():
             btn = P.locator('button.hn-btn')
             ok('收款还在开通' not in body and '付款方式' in body and btn.inner_text() == '支付宝支付 ¥1.00' and btn.is_enabled(), '没有提示条了，有「付款方式 支付宝」，按钮是「支付宝支付 ¥1.00」', body[:160])
             ok('牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期' in body, '最底下那句「不能提现…」还在')
+            ok('充值后不退款，请按需充值' in P.inner_text('[data-info=topup-note]'), '能充的时候，最底下多一句「充值后不退款，请按需充值」（2026-12-09 用户让写的）')
             ok(no_overflow(P) == [], '360 宽没有横向溢出', no_overflow(P))
             P.locator('.hn-tile', has_text='30').click()
             ok(btn.inner_text() == '支付宝支付 ¥30.00', '选 30：按钮变成「支付宝支付 ¥30.00」', btn.inner_text())
@@ -320,6 +348,7 @@ def main():
             P.wait_for_selector('.hn-tile.on', timeout=8000)
             body = P.inner_text('body')
             ok('充到这个账号' in body and 'ID 997353' in body and P.locator('.hn-tile.on').inner_text().startswith('50'), '写着充给谁，带过来的 50 元已经选中', body[:160])
+            ok('充值后不退款，请按需充值' in body, '这一页（在浏览器里付款）底下也写着「充值后不退款，请按需充值」')
             ok(P.evaluate("localStorage.getItem('pw_token')") is None and P.url.endswith('/#/pay/go?t=' + TICKET + '&y=50'), '这个浏览器没有登录，也没有被带去介绍页 / 注册页', P.url)
             ok(no_overflow(P) == [], '360 宽没有横向溢出（昵称很长）', no_overflow(P))
             shot(P, 'pay-9-go.png')

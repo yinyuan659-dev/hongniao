@@ -293,7 +293,7 @@ def main():
                 row = F.locator('[data-row="event-notice"]')
                 row.wait_for(state='visible', timeout=8000)
                 rt = row.inner_text()
-                ok('活动提醒' in rt and mname in rt and '徒步' in rt and row.locator('.cs-badge').inner_text() == '1', '消息页多了一行「活动提醒」：预览是最新一条提醒，红点 1', rt)
+                ok('提醒' in rt and mname in rt and '徒步' in rt and row.locator('.cs-badge').inner_text() == '1', '消息页多了一行「活动提醒」：预览是最新一条提醒，红点 1', rt)
                 first_row = F.locator('.cl-row').first.get_attribute('data-row')
                 ok(first_row == 'event-notice', '刚来的提醒，这一行排在最上面')
                 box = row.locator('.ev-sq').bounding_box()

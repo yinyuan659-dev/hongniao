@@ -75,7 +75,7 @@ export class PayController {
   }
 }
 
-/** 平台后台：看订单、向支付宝查单、退款、充值开关。都要管理员登录 */
+/** 平台后台：看订单、向支付宝查单、充值开关。都要管理员登录。没有退款（充了就不退） */
 @Controller('admin/pay')
 @UseGuards(AdminGuard)
 export class PayAdminController {
@@ -93,7 +93,7 @@ export class PayAdminController {
     return this.pay.adminSetConfig(body ?? {});
   }
 
-  /** 今天、这个月收了多少、退了多少 */
+  /** 今天、这个月收了多少（退了多少只剩历史上那一笔） */
   @Get('stats')
   stats() {
     return this.pay.adminStats();
@@ -105,7 +105,7 @@ export class PayAdminController {
     return this.pay.adminOrders({ status, who, no, beforeId, size });
   }
 
-  /** 一笔订单的全部：订单、退款单、支付宝发来的通知原文 */
+  /** 一笔订单的全部：订单、支付宝发来的通知原文（历史上退过的话带着那条退款记录，只读） */
   @Get('orders/:id')
   order(@Param('id') id: string) {
     return this.pay.adminOrder(BigInt(id));
@@ -117,16 +117,6 @@ export class PayAdminController {
     return this.pay.adminSync(BigInt(id));
   }
 
-  /** 退款：{ yuan: 退多少（可以只退一部分）, reason: 原因 }。退多少扣回多少牵豆，不够扣就不让退 */
-  @Post('orders/:id/refund')
-  @Throttle(30, 600)
-  refund(@Param('id') id: string, @Body() body: { yuan?: unknown; reason?: unknown }, @Req() req: Request) {
-    return this.pay.adminRefund(BigInt(id), body ?? {}, Number((req as any).adminId) || 0);
-  }
-
-  /** 「处理中」的退款再向支付宝问一次结果 */
-  @Post('refunds/:id/query')
-  refundQuery(@Param('id') id: string) {
-    return this.pay.adminRefundQuery(BigInt(id));
-  }
+  // 这里原来有 POST orders/:id/refund（退款）和 POST refunds/:id/query（查退款结果）两个接口。
+  // 2026-12-09 23:35 用户定：充了就不退，后台的退款按钮拿掉、后端退款的代码也去掉——两个接口连同后面的整套流程都删了。
 }

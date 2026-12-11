@@ -40,5 +40,21 @@ class TripPinTest {
         assertEquals("/res/hongniang/image/a.jpg", t.coverUrl)
         assertEquals("2026-12-08", t.startDate)
         assertEquals(3980, t.price)
+        // 老的回答里没有 payTip：当作没有那行小字
+        assertEquals(null, t.payTip)
+    }
+
+    /** 2026-12-09 起线路详情多了 payTip（卡片右边那行小字）：有的时候读得出来，是 null 的时候不崩 */
+    @Test
+    fun decodePayTip() {
+        val head = """{"id":"11","title":"川西环线 7 天","coverUrl":"","startDate":"2026-12-20","price":3980,"pay":{"mode":"split","deposit":500,"balance":3480,"text":"定金 ¥500 + 尾款 ¥3,480"}"""
+        val a = Api.json.decodeFromString(TripPinInfo.serializer(), """$head,"payTip":{"kind":"pay","text":"定金还没付","link":"/trip/11/pay/trip_deposit"}}""")
+        assertEquals("pay", a.payTip?.kind)
+        assertEquals("定金还没付", a.payTip?.text)
+        assertEquals("/trip/11/pay/trip_deposit", a.payTip?.link)
+        val b = Api.json.decodeFromString(TripPinInfo.serializer(), """$head,"payTip":{"kind":"collect","text":"2 笔等你确认","link":"/leader/trip/11/orders"}}""")
+        assertEquals("collect", b.payTip?.kind)
+        val c = Api.json.decodeFromString(TripPinInfo.serializer(), """$head,"payTip":null}""")
+        assertEquals(null, c.payTip)
     }
 }

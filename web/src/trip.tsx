@@ -36,6 +36,16 @@ export interface TripCardData {
   /** 几人已约单 */
   orders: number;
   phase: TripPhase;
+  /**
+   * 怎么收钱（支付第 2 步）：mode = none 不在这里收 | deposit 只收定金 | split 定金 + 尾款 | full 一次付全款；金额是每个人的，元；
+   * text 是「定金 ¥500 + 尾款 ¥3,480」这样的一句话。老版本的后端没有这一项
+   */
+  pay?: { mode: string; deposit: number; balance: number; text: string };
+  /**
+   * 线路详情才有：群聊页顶上线路卡的那行小字。没有要管的钱是 null。
+   * kind = pay 给付钱的人（「定金还没付」…，iPhone 的 App 里不显示）| collect 给领队（「2 笔等你确认」）；link 是点了去的那一页
+   */
+  payTip?: { kind: 'pay' | 'collect'; text: string; link: string } | null;
 }
 
 export interface LeaderData {
@@ -188,14 +198,21 @@ export function Confirm({ title, body, ok, onOk, onClose }: { title: string; bod
  * 线路群的聊天页顶上钉着的那张线路卡（样稿第 3 组右屏）：点了回线路详情。
  * 线路已经不在了（下架了、不是自己的）就不显示。
  */
-export function TripPin({ tripId, onOpen }: { tripId: string; onOpen: () => void }) {
+export function TripPin({ tripId, onOpen, onLink }: { tripId: string; onOpen: () => void; /** 点了那行小字（「定金还没付 ›」「2 笔等你确认 ›」）去哪一页 */ onLink?: (path: string) => void }) {
   const [t, setT] = useState<TripCardData | null>(null);
   useEffect(() => {
     let alive = true;
-    api<TripCardData>(`/trip/detail/${tripId}`).then((v) => alive && setT(v)).catch(() => alive && setT(null));
-    return () => { alive = false; };
+    const load = () => api<TripCardData>(`/trip/detail/${tripId}`).then((v) => alive && setT(v)).catch(() => alive && setT(null));
+    load();
+    // 这条线路上有一笔钱变了（我付了、领队确认了…只推给当事人）、断线重连：那行小字重新取
+    const off = wsManager.on((frame) => {
+      if ((frame.op === 'trip' && frame.data?.event === 'pay' && String(frame.data?.tripId) === tripId) || frame.op === 'ws_reopen') load();
+    });
+    return () => { alive = false; off(); };
   }, [tripId]);
   if (!t) return null;
+  // 那行小字（支付第 2 步）：有要管的钱时，右边的「看线路 ›」换成它。iPhone 的 App 里不出付钱的那一种（那里没有付款入口）
+  const tip = t.payTip && onLink && !(t.payTip.kind === 'pay' && (window as any).webkit?.messageHandlers?.peiwan) ? t.payTip : null;
   return (
     <div data-info="trip-pin" onClick={onOpen} style={{ margin: '0 12px 8px', borderRadius: 16, background: '#fff', padding: '9px 12px', display: 'flex', gap: 10, alignItems: 'center', boxShadow: '0 4px 14px rgba(43, 28, 34, 0.07)', cursor: 'pointer', flexShrink: 0 }}>
       <Cover url={t.coverUrl} style={{ width: 46, height: 46, borderRadius: 12, flexShrink: 0 }} />
@@ -203,7 +220,9 @@ export function TripPin({ tripId, onOpen }: { tripId: string; onOpen: () => void
         <b className="tp-ell" style={{ fontSize: 13.5, display: 'block', color: 'var(--hn-ink)' }}>{t.title}</b>
         <div className="tp-ell" style={{ marginTop: 3, fontSize: 11, color: 'var(--hn-ink3)' }}>{tripDate(t.startDate)}出发 · {yuan(t.price)} / 人起</div>
       </div>
-      <span style={{ fontSize: 12.5, color: 'var(--hn-ink2)', whiteSpace: 'nowrap' }}>看线路 ›</span>
+      {tip
+        ? <span data-info="pay-tip" data-kind={tip.kind} style={{ fontSize: 12.5, color: 'var(--hn-rose)', fontWeight: 700, whiteSpace: 'nowrap' }} onClick={(e) => { e.stopPropagation(); onLink!(tip.link); }}>{tip.text} ›</span>
+        : <span style={{ fontSize: 12.5, color: 'var(--hn-ink2)', whiteSpace: 'nowrap' }}>看线路 ›</span>}
     </div>
   );
 }

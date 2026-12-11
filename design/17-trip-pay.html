@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一线牵 · 支付第 2 步：领队用自己的收款码收旅行款（手动确认）细样稿</title>
+<!--
+  给用户确认用的样稿，不是产品代码。人是 AI 生成的假人，领队、线路、金额都是示意；二维码是画的假码，扫不出东西。
+  双击用浏览器打开就能看。网址后面加 ?only=a / b / c / d / e / f 只显示其中一组（截图用）。
+  观感沿用 13-travel.html（领队旅行）。
+
+  用户定过的（AI进度文档.md §8.36、§8.37）：
+    领队收旅行款三种方式里先做「领队自己的收款码」：用户扫码直接付给领队，平台不经手，手动确认（用户点「我付了」→ 领队点「收到了」）；
+    旅行款收什么由领队每条线路自己定（只收定金 / 定金 + 尾款 / 一次全款）；平台先不抽成；
+    领队一直不确认：一直等，超过一段时间提醒领队，用户可以申请平台介入（不自动算已付、不自动取消）；
+    2026-12-09 19:5x：先出样稿；微信、支付宝收款码都可以传；付款截图可传可不传；领队确认收到后「已定人数」自动 +1；
+    「个人收款码，推荐的时候也需要用到，这个要考虑」→ 收款码做成每个人自己的「收款方式」，不只挂在领队后台。
+-->
+<link rel="stylesheet" href="common.css">
+<style>
+  .cv { position: relative; overflow: hidden; color: #fff; }
+  .cv.a { background: linear-gradient(160deg, #3d6b8f 0%, #7fa7b8 38%, #d9c7a3 70%, #8a6a4a 100%); }
+  .cv.shade::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(20, 12, 16, .78) 100%); }
+  .cv > * { position: relative; z-index: 2; }
+  .av { border-radius: 50%; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(43, 28, 34, .14); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+  .av.g1 { background: linear-gradient(135deg, #4a6b5d, #9fbf8f); }
+  .cert { font-size: 10.5px; height: 18px; padding: 0 7px; border-radius: 9px; background: #e3f7ec; color: #12a25e; font-weight: 700; display: inline-flex; align-items: center; margin-left: 5px; white-space: nowrap; }
+  .price { font-size: 17px; font-weight: 800; color: var(--rose); font-variant-numeric: tabular-nums; }
+  .price small { font-size: 11.5px; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+  .sbtn { height: 34px; padding: 0 18px; border-radius: 17px; background: var(--grad); color: #fff; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px rgba(255, 61, 99, .28); white-space: nowrap; }
+  .sbtn.gh { background: #fff; color: var(--ink-2); box-shadow: 0 2px 8px rgba(43, 28, 34, .08); font-weight: 500; }
+  .sbtn.in2 { background: #fff; color: var(--rose); box-shadow: none; border: 1.5px solid rgba(255, 61, 99, .5); }
+  .sbtn.off { background: #f1eeef; color: var(--ink-3); box-shadow: none; }
+  .box { margin: 10px 16px 0; background: #fff; border-radius: 18px; padding: 13px 15px; box-shadow: 0 4px 16px rgba(43, 28, 34, .05); flex-shrink: 0; }
+  .box h5 { font-size: 14px; font-weight: 800; margin-bottom: 5px; }
+  .box p, .box li { font-size: 13px; line-height: 1.7; color: #4b3d43; }
+  .dockb { position: absolute; left: 14px; right: 14px; bottom: 18px; z-index: 20; display: flex; gap: 10px; padding: 9px; border-radius: 30px; align-items: center; }
+  .hd { width: 38px; height: 4px; border-radius: 2px; background: #e6dcdf; margin: 10px auto 14px; }
+  .pt { display: flex; gap: 10px; align-items: flex-start; margin-top: 11px; font-size: 13.5px; line-height: 1.55; color: #4b3d43; }
+  .pt i { width: 22px; height: 22px; border-radius: 11px; background: var(--soft); color: var(--rose); flex-shrink: 0; margin-top: 1px; }
+  .pad { padding: 0 16px; flex-shrink: 0; }
+  .wb { background: #fff; border-radius: 16px; box-shadow: 0 4px 14px rgba(43, 28, 34, .05); overflow: hidden; }
+  .li { display: flex; align-items: center; gap: 11px; padding: 11px 13px; font-size: 14px; }
+  .li + .li { border-top: 1px solid var(--line); }
+  .li .end { margin-left: auto; color: var(--ink-3); font-size: 12.5px; display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .st { font-size: 11px; padding: 1px 8px; border-radius: 9px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
+  .st.on { background: #e3f7ec; color: #12a25e; } .st.wait { background: #fff4d9; color: #b54708; } .st.off { background: #f1eeef; color: var(--ink-3); } .st.no { background: #fee4e2; color: #d92d20; }
+  .lab { font-size: 13px; color: var(--ink-2); margin: 13px 20px 8px; flex-shrink: 0; display: flex; align-items: center; }
+  .fld { background: #fff; border-radius: 16px; padding: 0 14px; height: 48px; display: flex; align-items: center; font-size: 14px; box-shadow: 0 3px 12px rgba(43, 28, 34, .05); margin: 0 16px 9px; flex-shrink: 0; }
+  .fld span { color: var(--ink-2); width: 62px; flex-shrink: 0; }
+  .fld em { font-style: normal; color: var(--ink-3); margin-left: auto; font-size: 12.5px; }
+  .f2 { display: flex; gap: 9px; margin: 0 16px 9px; flex-shrink: 0; }
+  .f2 .fld { margin: 0; flex: 1; }
+  .avs { display: flex; gap: 6px; }
+  .avs .me-av { width: 30px; height: 30px; }
+  /* 假的二维码：格子是画的，扫不出东西 */
+  .qr { background-color: #fff; background-image: linear-gradient(90deg, #1f1a1c 50%, transparent 50%), linear-gradient(#1f1a1c 50%, transparent 50%), linear-gradient(90deg, transparent 50%, #1f1a1c 50%); background-size: 14px 9px, 9px 14px, 22px 5px; background-blend-mode: multiply; border: 8px solid #fff; border-radius: 10px; box-shadow: 0 6px 18px rgba(43, 28, 34, .12); position: relative; flex-shrink: 0; }
+  .qr::before, .qr::after { content: ""; position: absolute; width: 26%; height: 26%; border: 5px solid #1f1a1c; background: #fff; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 20px #1f1a1c; }
+  .qr::before { left: 0; top: 0; } .qr::after { right: 0; top: 0; }
+  .qr.sm::before, .qr.sm::after { border-width: 2px; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 9px #1f1a1c; }
+  .qr.wx { border-color: #e9f8ef; } .qr.zfb { border-color: #e8f1ff; }
+  .chn { display: flex; gap: 8px; margin: 0 16px; flex-shrink: 0; }
+  .chn span { flex: 1; height: 38px; border-radius: 13px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 13.5px; color: var(--ink-2); box-shadow: 0 2px 8px rgba(43, 28, 34, .05); }
+  .chn span.on { border: 1.5px solid var(--rose); color: var(--rose); font-weight: 700; background: #fff5f6; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 11px 13px; font-size: 14px; }
+  .opt + .opt { border-top: 1px solid var(--line); }
+  .opt .rd { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #d9cdd1; flex-shrink: 0; }
+  .opt.on .rd { border: 5px solid var(--rose); }
+  .opt small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
+  .warnbar { margin: 10px 16px 0; padding: 10px 13px; border-radius: 14px; background: #fff4d9; color: #8a5300; font-size: 12.5px; line-height: 1.6; flex-shrink: 0; }
+  .okbar { margin: 10px 16px 0; padding: 10px 13px; border-radius: 14px; background: #e3f7ec; color: #0b7a45; font-size: 12.5px; line-height: 1.6; flex-shrink: 0; }
+  .shotimg { width: 46px; height: 74px; border-radius: 8px; background: linear-gradient(180deg, #2bb673 0 30%, #fff 30% 100%); box-shadow: 0 2px 8px rgba(43, 28, 34, .14); flex-shrink: 0; position: relative; }
+  .shotimg::after { content: "¥500"; position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 10px; font-weight: 800; color: #1f1a1c; }
+  .tl { margin: 10px 16px 0; background: #fff; border-radius: 18px; padding: 12px 15px; box-shadow: 0 4px 16px rgba(43, 28, 34, .05); flex-shrink: 0; }
+  .tl .r { display: flex; gap: 10px; font-size: 13px; line-height: 1.55; color: #4b3d43; position: relative; padding-bottom: 12px; }
+  .tl .r:last-child { padding-bottom: 0; }
+  .tl .r i { width: 10px; height: 10px; border-radius: 5px; background: #12b76a; margin-top: 5px; flex-shrink: 0; }
+  .tl .r.now i { background: #f59a00; box-shadow: 0 0 0 4px #fff0d2; } .tl .r.todo i { background: #e6dcdf; }
+  .tl .r.todo { color: var(--ink-3); }
+  .tl .r b { color: var(--ink); }
+  .states { margin-top: 14px; background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 18px rgba(255, 90, 120, .08); }
+  .states .r { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #4b3d43; line-height: 1.5; }
+  .states .r + .r { margin-top: 9px; }
+  .states .st { width: 84px; text-align: center; padding: 3px 0; }
+  .plan { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: 800px; }
+  .pc { background: #fff; border-radius: 22px; padding: 16px 18px; box-shadow: 0 12px 30px rgba(255, 90, 120, .1); font-size: 13.5px; line-height: 1.7; color: #4b3d43; }
+  .pc h3 { font-size: 16px; color: var(--ink); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .pc h3 i { width: 26px; height: 26px; border-radius: 9px; background: var(--soft); color: var(--rose); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-weight: 800; font-size: 13px; }
+  .pc ul { padding-left: 18px; } .pc li { margin-bottom: 4px; } .pc b { color: var(--ink); }
+  .pc.warn { background: #fffaf0; box-shadow: 0 12px 30px rgba(240, 160, 60, .12); }
+  .pc.warn h3 i { background: #ffedd0; color: #b54708; }
+  .tbd { color: #b54708; background: #fff4e5; border: 1px dashed #f0b56a; border-radius: 5px; padding: 0 5px; font-weight: 600; white-space: nowrap; }
+  .mine { color: #b54708; background: #fff4e5; border-radius: 4px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 4px; }
+  .flow .st { font-size: 12px; padding: 2px 9px; }
+  .flow em { font-style: normal; color: var(--ink-3); }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>支付第 2 步：领队用自己的收款码收旅行款</h1>
+  <p>用户扫领队的收款码，<b>钱直接付给领队，平台不经手</b>；付没付靠人点：用户点「我付了」，领队点「收到了」。<b>过关了我再写代码。</b>人、线路、金额都是示意，二维码是画的假码。</p>
+  <p>你定过的都照着画了：每条线路收什么由领队定、平台不抽成、领队不确认就一直等并提醒、用户可以申请平台介入；微信和支付宝的码都能传、截图可传可不传、领队确认后「已定人数」自动加 1。</p>
+  <p>标了 <span class="mine">我定的</span> 的是你没说、我按理解先定的；标了 <span class="tbd">待定</span> 的要你给。第 6 组是规则和这一步要动哪些东西（不是界面）。</p>
+</div>
+
+<!-- ============ A：收款方式 ============ -->
+<section data-s="a">
+  <h2><b>1</b>「我的 → 收款方式」：每个人自己的收款码</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">收款方式 <small>从「我的」页进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">收款方式</div><span style="width:34px"></span></div>
+        <div class="okbar">别人付给你的钱，直接进你自己的微信 / 支付宝，<b>平台不经手、不代收</b>。</div>
+        <div class="lab">我的收款码</div>
+        <div class="pad"><div class="wb">
+          <div class="li"><div class="qr sm wx" style="width:44px;height:44px;border-width:3px"></div><div class="grow"><b>微信收款码</b><div class="t3" style="margin-top:2px">12-08 审核通过</div></div><span class="st on">可以用</span><i data-ic="right" data-s="14" style="color:var(--ink-3)"></i></div>
+          <div class="li"><div class="qr sm zfb" style="width:44px;height:44px;border-width:3px"></div><div class="grow"><b>支付宝收款码</b><div class="t3" style="margin-top:2px">12-10 提交，平台正在审</div></div><span class="st wait">审核中</span><i data-ic="right" data-s="14" style="color:var(--ink-3)"></i></div>
+        </div></div>
+        <div class="lab">收款人</div>
+        <div class="fld"><span>显示名</span>周 *（老猫）<em>改</em></div>
+        <div class="lab">这两个码用在哪</div>
+        <div class="pad"><div class="wb">
+          <div class="li"><i data-ic="car" data-s="18" style="color:var(--rose)"></i><div class="grow"><b>收旅行款</b><div class="t3" style="margin-top:2px">你是领队：用户付定金、尾款时看到的就是它</div></div></div>
+          <div class="li"><i data-ic="heart" data-s="18" style="color:var(--rose)"></i><div class="grow"><b>收推荐奖励</b><div class="t3" style="margin-top:2px">还没开放</div></div><span class="st off">以后</span></div>
+        </div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>放在「我的」页，不放在领队后台里</b>：你说推荐的时候也要用到个人收款码，所以做成每个人自己的「收款方式」，领队收旅行款是它的第一个用处。<span class="tbd">待定</span> 我对「推荐的时候也要用」的理解是：<b>以后给推荐人发推荐奖励，也是打到他这里填的收款码上</b>。对不对？这一步先只做旅行款，推荐奖励那一行先显示「还没开放」。</div>
+        <div><b>谁能设</b> <span class="mine">我定的</span>：做过真人认证的人。现在只有领队用得上，不是领队的人「我的」页上先不出这个入口。</div>
+        <div><b>两个码各审各的</b>：微信、支付宝可以只传一个；通过了的才会给付款的人看。</div>
+        <div><b>显示名</b> <span class="mine">我定的</span>：自己填，给付款的人核对用（扫码以后微信 / 支付宝会显示对方名字的一部分）。平台不存真实姓名，核对不了它和真人认证是不是同一个人，审核时只能看「是不是一张收款码」。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">传一张收款码 <small>点「支付宝收款码」进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">支付宝收款码</div><span style="width:34px"></span></div>
+        <div style="display:flex;justify-content:center;margin-top:6px;flex-shrink:0"><div class="qr zfb" style="width:190px;height:190px"></div></div>
+        <div class="t2" style="text-align:center;margin-top:10px;flex-shrink:0">已选好，点下面提交</div>
+        <div class="box"><h5>怎么拿到收款码</h5><ul style="padding-left:18px"><li>支付宝：首页「收付款」→「收款」→ 保存图片</li><li>微信：「收付款」→「二维码收款」→ 保存收款码</li></ul></div>
+        <div class="box"><h5>平台会看什么</h5><ul style="padding-left:18px"><li>是不是一张清楚的收款码（不是付款码、不是别的二维码）</li><li>换码要重新审，审的这段时间用户看到的还是原来那张</li></ul></div>
+        <div class="pad" style="margin-top:14px"><div class="btn">提交审核</div></div>
+        <div class="t3" style="text-align:center;margin-top:10px;line-height:1.6;padding:0 24px">用收款码收经营的钱，笔数多、金额大时可能被微信 / 支付宝限制，这是你自己的码，请自己留意。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>先审后用</b> <span class="mine">我定的</span>：和线路一样，平台在后台看过才生效。免得有人传一张别的二维码（引流、钓鱼）给用户扫。</div>
+        <div><b>换码</b>：审核期间旧码照常用，通过了才换（和改线路内容是同一个规矩）。</div>
+        <div>最底下那句提醒是我加的 <span class="mine">我定的</span>：个人收款码按规定不能用于经营性收款，这是我凭记忆说的、没查条文，但被限制的风险在领队自己身上，要提前说。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B：线路上定收什么 ============ -->
+<section data-s="b">
+  <h2><b>2</b>领队给一条线路定「收什么」</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">发布 / 修改线路 <small>表单最下面多出这一段</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">发布线路</div><span style="width:34px"></span></div>
+        <div class="f2"><div class="fld"><span style="width:40px">价格</span>3980<em>元 / 人起</em></div></div>
+        <div class="lab">怎么收钱</div>
+        <div class="pad"><div class="wb">
+          <div class="opt"><span class="rd"></span><div>不在这里收<small>和现在一样：钱怎么付，在群里跟大家说</small></div></div>
+          <div class="opt"><span class="rd"></span><div>只收定金<small>尾款出发时当面收，或者在群里另说</small></div></div>
+          <div class="opt on"><span class="rd"></span><div><b>定金 + 尾款</b><small>两笔都在这里付、在这里确认</small></div></div>
+          <div class="opt"><span class="rd"></span><div>一次付全款</div></div>
+        </div></div>
+        <div class="f2" style="margin-top:10px"><div class="fld"><span style="width:40px">定金</span>500<em>元</em></div><div class="fld"><span style="width:40px">尾款</span>3480<em>元</em></div></div>
+        <div class="t3" style="margin:0 20px;line-height:1.6;flex-shrink:0">定金 + 尾款 = 3,980 元 / 人。用户约单进群以后才能付；钱直接付到你的收款码，你点「收到了」才算数。</div>
+        <div class="warnbar" style="margin-top:12px">你还没有审核通过的收款码，现在只能选「不在这里收」。<b style="color:#b54708">去设置收款方式 ›</b></div>
+      </div></div>
+      <div class="notes">
+        <div><b>四种，领队每条线路自己选</b>（你定的）。默认是「不在这里收」，老线路都是这个，不受影响。</div>
+        <div><b>金额是每个人的</b>，领队自己填 <span class="mine">我定的</span>：定金 1～99,999 元的整数；选了「定金 + 尾款」两个都要填；不要求加起来等于上面的「起价」（起价是「起」，有人要单间、有人拼房）。</div>
+        <div><b>要有审核通过的收款码才能选后三种</b>。最下面黄色那一条只在没有时出现（示意两种情况画在了一屏上）。</div>
+        <div><b>和 AI 聊着发布的那条路</b>：AI 认不出「怎么收钱」，聊完出预览卡时让领队自己点选这一段 <span class="mine">我定的</span>。</div>
+        <div><b>改了要不要重新审</b> <span class="mine">我定的</span>：要，和改价格一样。<b>已经有人付过钱（哪怕还在等确认）以后，不能再改金额和收法</b>，只能下架重发，免得先付的和后付的不一样。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">管一条线路 <small>领队后台里，多了「收款」</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">川西环线 7 天</div><span style="width:34px"></span></div>
+        <div class="pad"><div class="wb"><div class="li" style="padding:12px 13px"><div class="cv a" style="width:54px;height:54px;border-radius:13px"></div><div class="grow"><b style="font-size:14.5px">川西环线 7 天：稻城亚丁、新都桥…</b><div class="t3" style="margin-top:4px">12 月 20 日出发 · ¥3,980 / 人起</div></div><span class="st on">招募中</span></div></div></div>
+        <div class="lab">收款 <span class="grow"></span><span style="color:var(--ink-3);font-size:12px">定金 ¥500 + 尾款 ¥3,480</span></div>
+        <div class="pad"><div class="wb">
+          <div class="li"><i data-ic="bell" data-s="18" style="color:#f59a00"></i><div class="grow"><b>2 笔等你确认</b><div class="t3" style="margin-top:2px">小林 定金 ¥500 · 阿杰 定金 ¥500</div></div><span class="st wait">去确认</span><i data-ic="right" data-s="14" style="color:var(--ink-3)"></i></div>
+          <div class="li"><i data-ic="wallet" data-s="18" style="color:var(--rose)"></i><div class="grow"><b>已确认收到</b><div class="t3" style="margin-top:2px">定金 5 人 ¥2,500 · 尾款 1 人 ¥3,480</div></div><i data-ic="right" data-s="14" style="color:var(--ink-3)"></i></div>
+        </div></div>
+        <div class="lab">名额</div>
+        <div class="pad"><div class="wb">
+          <div class="li"><div class="grow"><b>已经定下来的人数</b><div class="t3" style="margin-top:2px">总名额 14，页面上显示「还剩 9 位」</div></div><b style="font-size:17px">5</b><span class="end">改 <i data-ic="right" data-s="14"></i></span></div>
+          <div class="li"><div class="grow"><b>约单的人</b><div class="t3" style="margin-top:2px">9 人在群里 · 5 人付了定金</div></div><div class="avs"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%"></div><div class="me-av photo" style="background-image:url(img/p2.jpg)"></div></div><i data-ic="right" data-s="14" style="color:var(--ink-3)"></i></div>
+        </div></div>
+        <div class="t3" style="margin:10px 20px 0;line-height:1.6;flex-shrink:0">这里的金额是你点过「收到了」的合计，只是帮你记账；钱在你自己的微信 / 支付宝里。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>「等你确认」排在最上面</b>，有几笔就显示几笔，点进去一笔一笔确认（第 4 组）。</div>
+        <div><b>「已定人数」自动加</b>（你定的）：领队确认收到某个人的第一笔钱（定金或全款），这个数加 1；领队还是可以自己改（有人线下付的、有人退出的）。</div>
+        <div><b>记账只是记账</b>：平台没碰钱，这里的合计 = 领队自己点过「收到了」的那些。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ C：用户付款 ============ -->
+<section data-s="c">
+  <h2><b>3</b>用户：约单进群以后，付定金</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">线路详情 <small>已经约单了，这条线路要收定金</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="cv a shade" style="height:200px;flex-shrink:0">
+          <div class="status w"><span>9:41</span><span>5G</span></div>
+          <div style="position:absolute;left:16px;top:52px"><span class="gbtn" style="width:36px;padding:0"><i data-ic="left"></i></span></div>
+        </div>
+        <div class="box" style="margin-top:-20px;position:relative;z-index:5">
+          <div style="font-size:17px;font-weight:800;line-height:1.4">川西环线 7 天：稻城亚丁、新都桥、塔公草原</div>
+          <div class="row" style="margin-top:8px"><span class="price">¥3,980<small>/ 人起</small></span><span class="grow"></span><span class="t2" style="font-size:12px">12 月 20 日出发 · 成都集合</span></div>
+        </div>
+        <div class="box"><h5>怎么付</h5>
+          <div class="row" style="margin-top:6px"><span class="st wait">还没付</span><b style="font-size:14px">定金 ¥500</b><span class="grow"></span><span class="t3">约单后就可以付</span></div>
+          <div class="row" style="margin-top:9px"><span class="st off">之后</span><span style="font-size:14px;color:var(--ink-2)">尾款 ¥3,480</span><span class="grow"></span><span class="t3">领队确认定金后可以付</span></div>
+          <p style="margin-top:9px;color:var(--ink-2);font-size:12.5px">钱直接付给领队 老猫（扫他的收款码），<b style="color:var(--ink)">平台不经手、不代收、也退不了</b>。领队点「收到了」才算付成。</p>
+        </div>
+        <div class="box"><div class="row"><div class="av g1" style="width:38px;height:38px;font-size:14px">猫</div><div class="grow"><b style="font-size:14px">老猫</b><span class="cert">认证领队</span><div class="t3" style="margin-top:2px">坦克 300 车队 · 4 条线路</div></div><i data-ic="right" data-s="16" style="color:var(--ink-3)"></i></div></div>
+        <div class="dockb glass"><div class="sbtn in2" style="height:46px;padding:0 16px">进入群聊</div><div class="btn grow" style="height:46px;font-size:15px">付定金 ¥500</div></div>
+      </div></div>
+      <div class="notes">
+        <div><b>约单还是不付钱、还是先进群</b>（没变）。约单以后，这条线路要是定了收钱，详情页多出「怎么付」这一块，底下的按钮变成「付定金 ¥500」。</div>
+        <div><b>约单那一层说明跟着改一句</b>：原来写的是「现在不付钱。定金、尾款怎么付，由领队在群里跟你说。平台不代收」，要收钱的线路改成「约单不付钱。这条线路定金 ¥500，进群问清楚再付；钱直接付给领队，平台不代收」。</div>
+        <div><b>先定金、后尾款</b> <span class="mine">我定的</span>：定金被领队确认了，尾款才能付。「一次付全款」的线路只有一笔。</div>
+        <div><b>群里的线路卡</b>（原生群聊页顶上钉的那张）也加一个小字「定金还没付 ›」，点了到这一页 <span class="mine">我定的</span>。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">付定金 <small>点「付定金 ¥500」进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">付定金</div><span style="width:34px"></span></div>
+        <div style="text-align:center;flex-shrink:0"><div class="t2">川西环线 7 天 · 付给领队 老猫</div><div style="font-size:34px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums">¥500<span style="font-size:15px;font-weight:600">.00</span></div></div>
+        <div class="chn" style="margin-top:10px"><span class="on">微信</span><span>支付宝</span></div>
+        <div style="display:flex;justify-content:center;margin-top:12px;flex-shrink:0"><div class="qr wx" style="width:176px;height:176px"></div></div>
+        <div class="t2" style="text-align:center;margin-top:8px;flex-shrink:0">收款人：周 *（老猫）<span style="color:var(--rose);font-weight:700;margin-left:10px">保存收款码</span></div>
+        <div class="box" style="margin-top:10px;padding:10px 14px"><p>① 保存收款码 → 打开微信「扫一扫」→ 从相册选这张图<br>② 金额自己输 <b>500</b>，付之前看一眼对方名字<br>③ 付完回来点下面的「我付了」</p></div>
+        <div class="pad" style="margin-top:12px"><div class="row"><div class="sbtn gh" style="height:46px;padding:0 14px"><i data-ic="image" data-s="15"></i>&nbsp;加截图</div><div class="btn grow" style="height:46px">我付了</div></div></div>
+        <div class="t3" style="text-align:center;margin-top:9px;line-height:1.6;padding:0 24px">平台不经手这笔钱，也退不了。不认识的人让你私下转账、换别的码，不要付，直接举报。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>领队传了几种码就出几个</b>：两种都有时用户自己选（你定的）。在电脑上打开是一样的页面，直接拿手机扫屏幕。</div>
+        <div><b>金额要用户自己输</b>：个人收款码不带金额，页面上把数字写大、第 ② 步再提醒一次。输错了只能找领队处理。</div>
+        <div><b>截图可传可不传</b>（你定的）。传了的，领队确认时看得到，有争议时平台也看得到；没传的，有争议时平台手上没有凭证，只能听两边说。</div>
+        <div><b>「我付了」只能点一次</b> <span class="mine">我定的</span>：点完这一笔变成「等领队确认」，不能再点；领队说没收到以后可以重新提交。</div>
+        <div><span class="tbd">待定</span> <b>iPhone 的 App 里出不出这一页</b>：你没直接答，我先按「不出现」画——iPhone App 里线路详情只显示「怎么付」那一块的文字，按钮还是「进入群聊」，要付钱请用网页版。上架前核实了苹果的规则再定。安卓 App、网页都正常显示。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ D：等确认、领队确认 ============ -->
+<section data-s="d">
+  <h2><b>4</b>付完以后：用户等确认，领队点「收到了」</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">用户：点了「我付了」以后</div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">定金</div><span style="width:34px"></span></div>
+        <div style="text-align:center;flex-shrink:0;margin-top:4px"><span class="st wait" style="font-size:13px;padding:4px 14px">等领队确认</span><div style="font-size:30px;font-weight:800;margin-top:8px">¥500<span style="font-size:14px;font-weight:600">.00</span></div><div class="t2" style="margin-top:2px">川西环线 7 天 · 付给领队 老猫</div></div>
+        <div class="tl" style="margin-top:14px">
+          <div class="r"><i></i><div><b>你说付了</b><br>12-10 20:31 · 微信 · 带了 1 张截图</div></div>
+          <div class="r now"><i></i><div><b>等领队确认</b><br>已经提醒老猫了。他点「收到了」这一笔才算付成。</div></div>
+          <div class="r todo"><i></i><div>领队确认收到 → 可以付尾款 ¥3,480</div></div>
+        </div>
+        <div class="box"><div class="row"><div class="shotimg"></div><div class="grow"><b style="font-size:13.5px">我传的截图</b><div class="t3" style="margin-top:3px">只有你、领队和平台看得到</div></div><span class="sbtn gh" style="height:30px;padding:0 12px;font-size:12.5px">再加一张</span></div></div>
+        <div class="pad" style="margin-top:12px"><div class="row"><div class="sbtn gh grow" style="height:44px">去群里找领队</div><div class="sbtn off grow" style="height:44px">申请平台介入</div></div></div>
+        <div class="t3" style="text-align:center;margin-top:9px;line-height:1.6;padding:0 24px">领队 24 小时没确认，会再提醒他一次，那时「申请平台介入」就能点了。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>一直等，不自动算付成、也不自动取消</b>（你定的）。</div>
+        <div><b>提醒领队</b> <span class="mine">我定的</span>：用户点「我付了」时马上提醒一次（App 里的提醒 + 领队后台的红点）；24 小时没确认再提醒一次，之后每 24 小时一次，最多 3 次。</div>
+        <div><b>「申请平台介入」什么时候能点</b> <span class="mine">我定的</span>：等了 24 小时以后，或者领队点了「没收到」以后。早了没意义（领队可能只是没看手机）。</div>
+        <div>这一页从线路详情的「怎么付」那一块进来；领队确认了，用户收到一条提醒。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">领队：确认一笔 <small>从「2 笔等你确认」点进来</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">约单的人（9）</div><span style="width:34px"></span></div>
+        <div class="pad"><div class="wb">
+          <div class="li"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%;width:38px;height:38px"></div><div class="grow"><b>小林</b><div class="t3" style="margin-top:2px">说付了定金 ¥500 · 20:31</div></div><span class="st wait">等你确认</span></div>
+          <div class="li"><div class="me-av photo" style="background-image:url(img/p2.jpg);width:38px;height:38px"></div><div class="grow"><b>阿杰</b><div class="t3" style="margin-top:2px">说付了定金 ¥500 · 昨天</div></div><span class="st wait">等你确认</span></div>
+          <div class="li"><div class="me-av photo" style="background-image:url(img/f2.jpg);background-position:center 20%;width:38px;height:38px"></div><div class="grow"><b>晓雯</b><div class="t3" style="margin-top:2px">定金已收 · 尾款已收</div></div><span class="st on">付清</span></div>
+          <div class="li"><div class="me-av photo" style="background-image:url(img/p1.jpg);width:38px;height:38px"></div><div class="grow"><b>大刘</b><div class="t3" style="margin-top:2px">定金已收 · 尾款还没付</div></div><span class="st on">定金</span></div>
+          <div class="li"><div class="me-av photo" style="background-image:url(img/p3.jpg);width:38px;height:38px"></div><div class="grow"><b>阿峰</b><div class="t3" style="margin-top:2px">约单 12-08</div></div><span class="st off">没付</span></div>
+        </div></div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="hd"></div>
+          <div class="row"><div class="me-av photo" style="background-image:url(img/f1.jpg);background-position:center 20%;width:42px;height:42px"></div><div class="grow"><div style="font-size:17px;font-weight:800">小林 说付了定金</div><div class="t2" style="margin-top:2px">12-10 20:31 · 微信</div></div><div style="font-size:22px;font-weight:800">¥500</div></div>
+          <div class="row" style="margin-top:12px;align-items:flex-start"><div class="shotimg"></div><div class="grow" style="font-size:13px;line-height:1.6;color:#4b3d43">她传了 1 张截图，点了看大图。<br><b style="color:var(--ink)">以你自己微信 / 支付宝里的到账记录为准</b>，截图只是参考。</div></div>
+          <div class="btn" style="margin-top:16px">收到了</div>
+          <div class="row" style="margin-top:10px"><div class="sbtn gh grow" style="height:44px">还没收到</div><div class="sbtn gh grow" style="height:44px">去群里问她</div></div>
+        </div>
+      </div></div>
+      <div class="notes">
+        <div><b>「约单的人」这一页加上每个人的付款状态</b>：没付、等你确认、定金、付清；等确认的排最前。</div>
+        <div><b>收到了</b>：这一笔变成「已付」，用户收到提醒，「已定人数」自动加 1（第一笔才加）。<b>点了不能撤回</b> <span class="mine">我定的</span>——点错了只能自己和对方商量，或者找平台。</div>
+        <div><b>还没收到</b>：这一笔变成「领队说没收到」，用户收到提醒，可以补截图重新提交，或者申请平台介入（第 5 组）。</div>
+        <div>提醒领队那一句「以到账记录为准」是我加的 <span class="mine">我定的</span>：截图可以 P，不能只看截图就点收到。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ E：没收到 / 平台介入 ============ -->
+<section data-s="e">
+  <h2><b>5</b>领队说没收到、或者一直不确认：申请平台介入</h2>
+  <div class="phones">
+
+    <div class="col">
+      <div class="cap">用户：领队点了「还没收到」</div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#fbf7f5">
+        <div class="status"><span>9:41</span><span>5G</span></div>
+        <div class="nav"><span class="ic-btn"><i data-ic="left"></i></span><div class="mid">定金</div><span style="width:34px"></span></div>
+        <div style="text-align:center;flex-shrink:0;margin-top:4px"><span class="st no" style="font-size:13px;padding:4px 14px">领队说没收到</span><div style="font-size:30px;font-weight:800;margin-top:8px">¥500<span style="font-size:14px;font-weight:600">.00</span></div></div>
+        <div class="tl" style="margin-top:14px">
+          <div class="r"><i></i><div><b>你说付了</b><br>12-10 20:31 · 微信 · 带了 1 张截图</div></div>
+          <div class="r now"><i style="background:#f04438;box-shadow:0 0 0 4px #fee4e2"></i><div><b>老猫说还没收到</b><br>12-11 09:12</div></div>
+        </div>
+        <div class="box"><p>先在群里或者私聊跟领队对一下：是不是付到了别的码上、金额对不对。<br>确实付了：补一张带<b>时间、金额、对方名字</b>的付款截图，再提交一次。</p></div>
+        <div class="pad" style="margin-top:12px"><div class="btn">补截图，再提交一次</div></div>
+        <div class="pad" style="margin-top:10px"><div class="row"><div class="sbtn gh grow" style="height:44px">我其实没付，重新付</div><div class="sbtn in2 grow" style="height:44px">申请平台介入</div></div></div>
+        <div class="t3" style="text-align:center;margin-top:9px;line-height:1.6;padding:0 22px">平台没有经手这笔钱，介入只能帮两边核对、提醒、记录，必要时下架线路、封号；钱要不回来时请报警。</div>
+      </div></div>
+      <div class="notes">
+        <div><b>三条路</b>：补截图再提交（回到「等领队确认」）；承认没付、重新走一遍付款；申请平台介入。</div>
+        <div><b>申请平台介入</b>：让用户写一句话（可以再加截图），这一笔变成「平台处理中」，后台多一条待处理，领队也收到提醒。</div>
+        <div><b>最底下那句要写明</b> <span class="mine">我定的</span>：钱没经过平台，平台没法替谁退钱、扣钱，能做的是核对、提醒、留记录、处罚账号。不写清楚，用户会以为平台能把钱要回来。</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">平台后台：处理一条介入 <small>电脑上的后台，这里只画要点</small></div>
+      <div class="phone"><div class="island"></div><div class="screen" style="background:#f3f4f6">
+        <div class="status"><span>后台</span><span>支付 → 订单</span></div>
+        <div class="box" style="margin-top:6px;border-radius:12px"><h5>旅行定金 ¥500.00 <span class="st no" style="margin-left:6px">平台处理中</span></h5>
+          <p>付款人 小林（997353）→ 领队 老猫（711405）<br>川西环线 7 天 · 领队的收款码 · 微信 · 手动确认<br>12-10 20:31 她说付了（1 张截图）<br>12-11 09:12 领队说没收到<br>12-11 09:40 她申请介入：「我付了的，截图上有时间」</p></div>
+        <div class="box" style="border-radius:12px"><h5>平台能点的</h5>
+          <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:8px"><span class="sbtn" style="height:32px;padding:0 12px;font-size:12.5px;box-shadow:none">认定已付</span><span class="sbtn gh" style="height:32px;padding:0 12px;font-size:12.5px">认定没付，关闭这一笔</span><span class="sbtn gh" style="height:32px;padding:0 12px;font-size:12.5px">退回给双方自己协商</span></div>
+          <p style="margin-top:9px;font-size:12.5px;color:var(--ink-2)">每一种都要写一句处理意见，双方都看得到。<br>另外能直接跳去：看这个群的聊天记录、下架线路、封号。</p></div>
+        <div class="box" style="border-radius:12px"><h5>订单列表里</h5><p>「买什么」多了旅行定金 / 尾款 / 全款；「怎么付的」写「领队收款码 · 手动」；多一个分类「要平台处理」，菜单上有红数字。<br>这种订单<b>没有「退款」按钮</b>（钱不在平台）。</p></div>
+        <div class="box" style="border-radius:12px"><h5>另一页：审收款码</h5><p>和审线路一样：看图，通过 / 不通过（写原因）。菜单上有等审核的数量。</p></div>
+      </div></div>
+      <div class="notes">
+        <div>后台是电脑上的宽屏页面，接在第 1 步做好的「支付 → 订单」上，不另出样稿；这里只列它多出来什么。</div>
+        <div><b>平台的三种处理</b> <span class="mine">我定的</span>：认定已付（当成领队点了「收到了」）、认定没付并关闭这一笔（用户可以重新付）、退回双方协商（回到「领队说没收到」）。<span class="tbd">待定</span> 平台「认定已付」而领队不认，名额算不算数、要不要同时处罚领队——我倾向先不做自动处罚，由你看情况手动下架或封号。</div>
+      </div>
+      <div class="states">
+        <div style="font-size:13px;font-weight:800;margin-bottom:9px">一笔钱的几种状态</div>
+        <div class="r"><span class="st off">没付</span><span>约单了，还没点「我付了」</span></div>
+        <div class="r"><span class="st wait">等领队确认</span><span>用户点了「我付了」</span></div>
+        <div class="r"><span class="st on">已付</span><span>领队点了「收到了」，或者平台认定已付</span></div>
+        <div class="r"><span class="st no">领队说没收到</span><span>用户可以补截图再提交、重新付、申请介入</span></div>
+        <div class="r"><span class="st no">平台处理中</span><span>用户申请了介入，等平台给结论</span></div>
+        <div class="r"><span class="st off">已关闭</span><span>用户自己取消、平台认定没付、线路下架</span></div>
+        <div class="r"><span class="st off">已退</span><span>领队标的「我已经退给他了」，只是记录</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ F：规则和要动的东西 ============ -->
+<section data-s="f">
+  <h2><b>6</b>规则，和这一步要动哪些东西（不是界面）</h2>
+  <div class="plan">
+    <div class="pc">
+      <h3><i>1</i>一笔钱从头到尾</h3>
+      <div class="flow"><span class="st off">没付</span><em>→ 我付了 →</em><span class="st wait">等领队确认</span><em>→ 收到了 →</em><span class="st on">已付</span></div>
+      <div class="flow"><span class="st wait">等领队确认</span><em>→ 还没收到 →</em><span class="st no">领队说没收到</span><em>→ 补截图 →</em><span class="st wait">等领队确认</span></div>
+      <div class="flow"><span class="st no">领队说没收到</span><em>/ 等了 24 小时 → 申请介入 →</em><span class="st no">平台处理中</span><em>→</em><span class="st on">已付</span><em>/</em><span class="st off">已关闭</span></div>
+      <ul>
+        <li>每一步都记下<b>谁、什么时候</b>点的（用户、领队、哪个管理员），订单上看得到。</li>
+        <li>一个人对一条线路的同一笔（定金 / 尾款 / 全款）同时只有一张没结束的单。</li>
+        <li><b>用户可以自己取消</b>还没被确认的那一笔（比如点错了、其实没付）<span class="mine">我定的</span>。</li>
+        <li>这种单<b>没有 15 分钟到期</b>：那是第 1 步在线支付的规矩；这里一直等（你定的）。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>2</i>退出、退钱、线路下架</h3>
+      <ul>
+        <li><b>平台退不了钱</b>：钱在领队那里。用户退群、领队移人、线路下架，都<b>不会自动动这笔钱</b>，页面上提示「钱的事请和领队商量」。</li>
+        <li><b>领队退了钱</b>以后可以在那一笔上点「我已经退给他了」，变成「已退」，用户收到提醒；这只是记录 <span class="mine">我定的</span>。用户说没收到退款 → 走「申请平台介入」。</li>
+        <li><b>「已定人数」</b>：确认第一笔时自动加 1（你定的）；标「已退」时自动减 1 <span class="mine">我定的</span>；领队随时可以手改。</li>
+        <li><b>线路下架时还有「等确认」「处理中」的单</b>：单子留着，不自动关，后台看得到 <span class="mine">我定的</span>。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>3</i>收款码的规矩</h3>
+      <ul>
+        <li>每个人自己的，微信、支付宝各一张，<b>平台审过才给别人看</b>；只有要付钱的那个人（约了这条线路的单）才看得到，不出现在领队页、线路详情的公开部分。</li>
+        <li>图片存在服务器上，<b>不能被搜索引擎和没登录的人直接打开</b> <span class="mine">我定的</span>（现在上传的图都是公开地址，这一种要单独处理）。</li>
+        <li>领队被取消领队、被封号：他的码不再给任何人看，没付的单都不能再付。</li>
+        <li>收款码被举报（比如是别人的码）：后台可以直接作废。</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h3><i>4</i>提醒怎么发</h3>
+      <ul>
+        <li>给领队：有人说付了（马上）、24 小时没确认（再提醒，最多 3 次）、有人申请平台介入。</li>
+        <li>给用户：领队确认收到、领队说没收到、平台给了结论、领队标了已退。</li>
+        <li>走现在的提醒那一套（消息页的提醒 + WebSocket 推），<b>不在线路群里发</b>——谁付没付钱不让群里别的人看到 <span class="mine">我定的</span>。</li>
+        <li>领队后台首页、「管一条线路」那里有红点和数字。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>5</i>这一步要动的东西（开工前照例先问你）</h3>
+      <ul>
+        <li><b>改表（只加不改，先备份）</b>：线路表加 3 列（收法、定金、尾款 / 全款金额）；新表「收款方式」（谁、微信码、支付宝码、显示名、各自的审核状态）；订单表加 2～3 列（付款截图、用户写的话、平台的处理意见）。订单表第 1 步已经留了「旅行定金 / 尾款 / 全款」「领队收款码」「手动确认」「等确认 / 有争议」的位置，<b>不用重建</b>。字段细到名字，加之前给你看。</li>
+        <li><b>后端</b>：收款方式的上传和审核；线路的收法；旅行单的下单、我付了、收到了、没收到、取消、申请介入、平台处理、标已退；提醒；后台接口。</li>
+        <li><b>网页</b>：「我的 → 收款方式」、发布 / 修改线路多一段、线路详情和约单说明、付款页、等确认页、领队的「约单的人」和确认。</li>
+        <li><b>后台</b>：订单页认得旅行单、多一个「要平台处理」分类和处理框；新增「审收款码」。</li>
+        <li><b>安卓、iOS</b>：这些页都是网页（App 里用内嵌网页打开），原生只动群聊页顶上那张线路卡的一行小字。安卓这台电脑还编不了包（§8.37）。</li>
+      </ul>
+    </div>
+    <div class="pc warn">
+      <h3><i>6</i>这一版不做的，和还等你定的</h3>
+      <ul>
+        <li><b>不做</b>：平台代收和领队结算（第 3 步）、领队自己的商户号（第 4 步）、推荐奖励的发放（第 5 步，这一步只把「收款方式」这个东西先建好）、平台抽成（你定的先不抽）。</li>
+        <li><span class="tbd">待定</span> <b>「推荐的时候也要用到个人收款码」</b>我理解成「以后发推荐奖励打到这个码上」，对不对？如果你的意思是别的（比如推荐人也能像领队一样直接向别人收钱），做法不一样，请说一下。</li>
+        <li><span class="tbd">待定</span> <b>iPhone App 里显不显示付款页</b>：先按不显示画的（第 3 组右屏最后一条）。</li>
+        <li><span class="tbd">待定</span> <b>金额要不要封顶</b>：我先定单笔 1～99,999 元。要不要更低（比如定金不超过 2,000），减少出事时的损失？</li>
+        <li><b>我没查的，上线前要找懂的人问</b>：个人收款码用于经营收款的规定和被限制的风险；平台上挂个人收款码、撮合付款，平台要担什么责任；组织收费的旅行要什么资质（§8.10 起一直挂着）。</li>
+        <li><b>和以前定的不一样的一处</b>：11-27 定的是「旅行收款只对接企业收款，不接个人收款码」，12-09 你改成要接。样稿 <code>11-hall-travel.html</code> 第 6 组、<code>13-travel.html</code> 里那几句到时一起改。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script src="common.js"></script>
+</body>
+</html>

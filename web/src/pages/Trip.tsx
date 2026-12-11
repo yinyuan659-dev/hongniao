@@ -4,6 +4,8 @@ import { api, reasonOf } from '../api';
 import { hnNative, openNativeChat, openNativeH5 } from '../bridge';
 import { Ic, Nav, useBack, useToast } from '../hn';
 import { useApp } from '../store';
+import { payEnv } from '../pay';
+import { PayTag, TripPayPlan } from '../trippay';
 import {
   Chevron, Confirm, Cover, LeaderAvatar, LeaderData, TripBtn, TripCard, TripCardData, TripDetail, openTripGroup, tripDate, useTripLive, yuan,
 } from '../trip';
@@ -199,10 +201,17 @@ export function TripDetailPage() {
   const [needKyc, setNeedKyc] = useState(false);
   const [params] = useSearchParams();
   const fromGroup = params.get('from') === 'group';
-  const load = () => api<TripDetail>(`/trip/detail/${id}`).then((v) => { setD(v); setErr(''); }).catch((e: any) => { setErr(e.message || '打不开这条线路'); setD(null); });
+  /** 这条线路要在这里收钱、我又已经约单进群了：我各笔付到哪一步了（支付第 2 步，见 trippay.tsx） */
+  const [plan, setPlan] = useState<TripPayPlan | null>(null);
+  const load = () => api<TripDetail>(`/trip/detail/${id}`).then((v) => {
+    setD(v);
+    setErr('');
+    if (v.pay && v.pay.mode !== 'none' && v.btn === 'joined') api<TripPayPlan>(`/pay/trip/${id}`).then(setPlan).catch(() => setPlan(null));
+    else setPlan(null);
+  }).catch((e: any) => { setErr(e.message || '打不开这条线路'); setD(null); });
   useEffect(() => { void load(); }, [id]);
-  // 只关心这条线路的变化（约单人数、名额、内容、下架）
-  useTripLive(load, (e) => e.event === 'trip' && e.tripId === id);
+  // 只关心这条线路的变化（约单人数、名额、内容、下架；我付的钱领队确认了 / 说没收到）
+  useTripLive(load, (e) => (e.event === 'trip' || e.event === 'pay') && e.tripId === id);
 
   const order = async () => {
     if (busy || !d) return;
@@ -230,6 +239,10 @@ export function TripDetailPage() {
     );
   }
   const b = BTN[d.btn] ?? BTN.off;
+  /** 这条线路要在这里收钱 */
+  const paysHere = !!d.pay && d.pay.mode !== 'none';
+  /** 现在能付（或者领队说没收到、要我去处理）的那一笔。iPhone 的 App 里不出付款按钮（见 pay.ts 的 payEnv） */
+  const payNow = payEnv() !== 'ios_app' && d.btn === 'joined' ? plan?.items.find((i) => i.canPay) ?? null : null;
   const click = () => {
     if (d.btn === 'order') return setAsking(true);
     if ((d.btn === 'joined' || d.btn === 'owner') && d.group) {
@@ -271,6 +284,21 @@ export function TripDetailPage() {
         </div>
         <div className="tp-box"><h5>行程</h5><p>{d.itinerary}</p></div>
         <div className="tp-box"><h5>费用</h5><p>{d.feeNote}</p></div>
+        {paysHere && (
+          <div className="tp-box" data-info="pay-box">
+            <h5>怎么付</h5>
+            {plan ? plan.items.map((it) => (
+              <div key={it.biz} className="hn-row" data-pay={it.biz} style={{ marginTop: 8, cursor: 'pointer' }} onClick={() => nav(`/trip/${d.id}/pay/${it.biz}`)}>
+                <PayTag state={it.state} />
+                <b style={{ fontSize: 14, color: it.state === 'locked' ? 'var(--hn-ink2)' : undefined }}>{it.label} ¥{Number(it.amount).toLocaleString('en-US')}</b>
+                <span className="hn-grow" />
+                <span className="hn-t3">{it.state === 'none' ? (it.canPay ? '可以付了' : it.why) : it.state === 'locked' ? '领队确认定金后可以付' : it.state === 'paid' ? '领队已确认' : '点了看经过'}</span>
+                <Chevron />
+              </div>
+            )) : <div className="hn-row" style={{ marginTop: 6 }}><b style={{ fontSize: 14 }}>{d.pay!.text}</b><span className="hn-grow" /><span className="hn-t3">{d.btn === 'owner' ? '你定的' : '约单进群以后再付'}</span></div>}
+            <p style={{ marginTop: 9, color: 'var(--hn-ink2)', fontSize: 12.5 }}>钱直接付给领队 {d.leader.nickname}（扫他的收款码），<b style={{ color: 'var(--hn-ink)' }}>平台不经手、不代收、也退不了</b>。领队点「收到了」才算付成。</p>
+          </div>
+        )}
         <div className="tp-box" style={{ cursor: 'pointer' }} onClick={() => nav(`/trip/leader/${d.leader.id}`)}>
           <div className="hn-row">
             <LeaderAvatar u={d.leader} size={38} />
@@ -288,13 +316,21 @@ export function TripDetailPage() {
         )}
       </div>
 
-      <div className="tp-dockb hn-glass">
-        <div className="hn-grow" style={{ paddingLeft: 10 }}>
-          <div className="hn-t3">{b.hint[0]}</div>
-          <b style={{ fontSize: 13.5 }}>{b.hint[1]}</b>
+      {payNow ? (
+        // 已经约单进群、现在有一笔能付：左边还是「进入群聊」，右边是「付定金 ¥500」
+        <div className="tp-dockb hn-glass">
+          <button className="hn-btn line" style={{ height: 46, width: 'auto', padding: '0 16px', fontSize: 14.5 }} data-act="trip-btn" data-btn={d.btn} onClick={click}>{b.label}</button>
+          <button className="hn-btn" style={{ height: 46, flex: 1, fontSize: 15 }} data-act="pay-btn" onClick={() => nav(`/trip/${d.id}/pay/${payNow.biz}`)}>{payNow.state === 'denied' ? `${payNow.label}：领队说没收到` : `付${payNow.label} ¥${Number(payNow.amount).toLocaleString('en-US')}`}</button>
         </div>
-        <button className={`hn-btn${b.cls}`} style={{ height: 46, padding: '0 24px', fontSize: 15 }} data-act="trip-btn" data-btn={d.btn} disabled={b.cls === ' off'} onClick={click}>{b.label}</button>
-      </div>
+      ) : (
+        <div className="tp-dockb hn-glass">
+          <div className="hn-grow" style={{ paddingLeft: 10 }}>
+            <div className="hn-t3">{b.hint[0]}</div>
+            <b style={{ fontSize: 13.5 }}>{d.btn === 'order' && paysHere ? '约单不付钱，进群再付' : b.hint[1]}</b>
+          </div>
+          <button className={`hn-btn${b.cls}`} style={{ height: 46, padding: '0 24px', fontSize: 15 }} data-act="trip-btn" data-btn={d.btn} disabled={b.cls === ' off'} onClick={click}>{b.label}</button>
+        </div>
+      )}
 
       {asking && (
         <div className="hn-dim" onClick={() => setAsking(false)}>
@@ -303,7 +339,9 @@ export function TripDetailPage() {
             <div style={{ fontSize: 19, fontWeight: 800 }}>约这条线路</div>
             <div className="hn-t2" style={{ marginTop: 4 }}>{d.title.split(/[：:]/)[0]} · {tripDate(d.startDate)}出发 · 领队 {d.leader.nickname}</div>
             <div className="tp-pt"><Ic n="chat" s={13} /><span><b>约单 = 进这条线路的群。</b>领队和已经约单的人都在群里，细节在群里问。</span></div>
-            <div className="tp-pt"><Ic n="wallet" s={13} /><span><b>现在不付钱。</b>定金、尾款怎么付，由领队在群里跟你说。平台不代收。</span></div>
+            {paysHere
+              ? <div className="tp-pt"><Ic n="wallet" s={13} /><span><b>约单不付钱。</b>这条线路{d.pay!.text}，进群问清楚再付；钱直接付给领队，平台不代收。</span></div>
+              : <div className="tp-pt"><Ic n="wallet" s={13} /><span><b>现在不付钱。</b>定金、尾款怎么付，由领队在群里跟你说。平台不代收。</span></div>}
             <div className="tp-pt"><Ic n="shield" s={13} /><span>不想去了随时可以退群。<b>出发前不要给不认识的人私下转账</b>，有问题直接举报。</span></div>
             <button className="hn-btn" style={{ marginTop: 18, width: '100%' }} data-act="order-confirm" disabled={busy} onClick={order}>{busy ? '正在约单…' : '约单并进群'}</button>
             <div style={{ textAlign: 'center', color: 'var(--hn-ink2)', fontSize: 14, marginTop: 13, cursor: 'pointer' }} onClick={() => setAsking(false)}>再看看</div>

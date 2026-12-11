@@ -158,7 +158,8 @@ export function ChatListPage() {
       <div className="ev-sq bell" style={{ width: 54, height: 54, borderRadius: 16 }}><Ic n="bell" s={24} /></div>
       <div className="cl-row-main">
         <div className="cl-row-top">
-          <span className="cl-row-title ellipsis">活动提醒</span>
+          {/* 原来叫「活动提醒」；2026-12-09 旅行款、收款码的提醒也并进这一行，改叫「提醒」 */}
+          <span className="cl-row-title ellipsis">提醒</span>
           <span className="small" style={{ marginLeft: 'auto', flexShrink: 0 }}>{timeText(notice.last.createdAt)}</span>
         </div>
         <div className="cl-row-sub">

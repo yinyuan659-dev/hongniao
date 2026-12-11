@@ -1,0 +1,56 @@
+import type { PrismaService } from '../prisma/prisma.service';
+import type { ConnectionRegistry } from '../im/connection.registry';
+
+/**
+ * 旅行款、收款码的提醒「留底」（2026-12-09）。
+ *
+ * 以前只有两种提醒：对方在线时弹一句话、页面上的红色数字。不在线的人回来以后看不到发生过什么。现在每一条都往 notification 表里记一条，
+ * **和相亲活动的提醒并在消息页的同一行里**（GET /event/notices/summary、/event/notices 两个接口把这两种也算进去——见 event.service.ts 的
+ * noticeSummary / notices）。这样已经装在手机上的 App 不用更新就看得到：那一行、红点、底部「消息」的数字都是原生按那两个接口画的。
+ *
+ * kind（notification.kind 最长 10 个字符）：
+ *   pay    一笔旅行款有动静（有人说付了、领队确认 / 说没收到、取消、申请介入、平台给结论、提醒领队）。ref_id = pay_order.id
+ *   payee  我的收款码审核有结果（通过 / 没通过 / 被平台作废）。ref_id = 0
+ * 点了去哪由看的人是谁决定（payNoticeLinks）：付钱的人 → 那一笔的付款页；收钱的领队 → 那条线路「约单的人」；收款码 → 收款方式页。
+ *
+ * 手机不在线时弹系统通知这件事这里做不了：整个 App 现在没有接任何厂商推送（聊天消息不在线也不弹），那是另外一件事。
+ */
+export const PAY_NOTICE_KINDS = ['pay', 'payee'] as const;
+export type PayNoticeKind = (typeof PAY_NOTICE_KINDS)[number];
+
+/**
+ * 记一条提醒，并叫这些人的消息页重新取一次（{ op: 'conv_refresh' }：原生、网页收到都会重新取消息列表、提醒那一行、底部的数字）。
+ * 出错只写日志：提醒没记上不能让「我付了」「收到了」跟着失败。
+ */
+export async function writePayNotice(
+  prisma: PrismaService, registry: ConnectionRegistry, userIds: bigint[],
+  n: { kind: PayNoticeKind; title: string; body: string; refId: bigint }, onError: (e: unknown) => void = () => undefined,
+) {
+  const ids = [...new Map(userIds.map((u) => [u.toString(), u])).values()];
+  if (!ids.length) return;
+  try {
+    await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, kind: n.kind, title: n.title.slice(0, 60), body: n.body.slice(0, 200), refId: n.refId })) });
+    await registry.deliver(ids, { op: 'conv_refresh' });
+  } catch (e) {
+    onError(e);
+  }
+}
+
+/** 这些提醒点了各去哪一页（网页里的路径）；没地方可去的（那一笔已经删了）是 null。返回 Map<提醒 id, 路径> */
+export async function payNoticeLinks(prisma: PrismaService, viewer: bigint, rows: { id: bigint; kind: string; refId: bigint }[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  const orderIds = [...new Set(rows.filter((r) => r.kind === 'pay' && r.refId > 0n).map((r) => r.refId))];
+  const orders = orderIds.length
+    ? await prisma.payOrder.findMany({ where: { id: { in: orderIds }, payee: 'leader_qr' }, select: { id: true, userId: true, payeeUserId: true, biz: true, bizId: true } })
+    : [];
+  const omap = new Map(orders.map((o) => [o.id.toString(), o]));
+  for (const r of rows) {
+    if (r.kind === 'payee') {
+      out.set(r.id.toString(), '/payee');
+    } else if (r.kind === 'pay') {
+      const o = omap.get(r.refId.toString());
+      out.set(r.id.toString(), !o ? null : o.userId === viewer ? `/trip/${o.bizId}/pay/${o.biz}` : o.payeeUserId === viewer ? `/leader/trip/${o.bizId}/orders` : null);
+    }
+  }
+  return out;
+}

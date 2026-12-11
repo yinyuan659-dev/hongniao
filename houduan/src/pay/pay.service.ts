@@ -1,14 +1,15 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
-import type { PayOrder, PayRefund } from '@prisma/client';
+import type { PayOrder } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { canTopup, getTopupOn, setAlipayReady, setTopupOn } from '../common/pay-gate';
 import { AlipayClient } from './alipay.client';
-import { NewOrder, NewRefund, OrderPatch, PayCore, PayStore } from './pay.core';
-import { bjTime, fenToYuan, guessChannel, isNo, PAY_CHANNELS, PayChannel, refundable, statusAfterRefund, TOPUP_AMOUNTS } from './pay.rules';
+import { NewOrder, OrderPatch, PayCore, PayStore } from './pay.core';
+import { bjTime, fenToYuan, guessChannel, isNo, PAY_CHANNELS, PayChannel, TOPUP_AMOUNTS } from './pay.rules';
+import { readProof } from './trippay.rules';
 
 /** 数据库那一层：pay.core.ts 要的那几个动作，用 Prisma 做 */
 class PrismaPayStore implements PayStore {
@@ -37,35 +38,6 @@ class PrismaPayStore implements PayStore {
   }
   async markNotify(id: bigint, d: { verified: boolean; result: string; note: string }) {
     await this.prisma.payNotify.update({ where: { id }, data: d });
-  }
-  createRefund(d: NewRefund): Promise<PayRefund> {
-    return this.prisma.payRefund.create({ data: d });
-  }
-  refundById(id: bigint) {
-    return this.prisma.payRefund.findUnique({ where: { id } });
-  }
-  processingRefund(orderId: bigint) {
-    return this.prisma.payRefund.findFirst({ where: { orderId, status: 'processing' } });
-  }
-  staleRefunds(before: Date, take: number) {
-    return this.prisma.payRefund.findMany({ where: { status: 'processing', createdAt: { lt: before } }, orderBy: { id: 'asc' }, take });
-  }
-  refundSucceeded(refundId: bigint, at: Date) {
-    return this.prisma.$transaction(async (tx) => {
-      const rf = await tx.payRefund.findUnique({ where: { id: refundId } });
-      if (!rf) return false;
-      const moved = await tx.payRefund.updateMany({ where: { id: refundId, status: 'processing' }, data: { status: 'success', note: '', doneAt: at } });
-      if (moved.count !== 1) return false;
-      const o = await tx.payOrder.update({ where: { id: rf.orderId }, data: { refunded: { increment: rf.amount } } });
-      await tx.payOrder.update({ where: { id: o.id }, data: { status: statusAfterRefund(o.amount, o.refunded) } });
-      return true;
-    });
-  }
-  async refundFailed(refundId: bigint, note: string, at: Date) {
-    return (await this.prisma.payRefund.updateMany({ where: { id: refundId, status: 'processing' }, data: { status: 'failed', note, doneAt: at } })).count === 1;
-  }
-  async noteRefund(refundId: bigint, note: string) {
-    await this.prisma.payRefund.updateMany({ where: { id: refundId, status: 'processing' }, data: { note } });
   }
 }
 
@@ -107,9 +79,6 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
       alipay: () => this.alipay,
       topupOn: () => getTopupOn(this.prisma),
       lock: async (key, sec) => (await this.redis.client.set(key, '1', 'EX', sec, 'NX')) === 'OK',
-      unlock: async (key) => {
-        await this.redis.client.del(key);
-      },
       siteBase: this.siteBase,
     });
   }
@@ -141,7 +110,7 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** 每分钟一轮：到期没付的单查一下再关、卡在「处理中」的退款问一下结果 */
+  /** 每分钟一轮：到期没付的单查一下再关 */
   private async tick() {
     if (this.sweeping) return;
     this.sweeping = true;
@@ -238,9 +207,24 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     return rows.map((r) => ({ ...r, user: map.get(r.userId.toString()) ?? null }));
   }
 
-  /** 给后台看的一笔订单：金额换成元，带上还能退多少 */
+  /**
+   * 给后台看的一笔订单：金额换成元；截图只给张数（图要另外取），不把私有存储里的文件名吐出去。
+   * refundedYuan（已退多少）只有历史上退过的单不是 0：退款功能 2026-12-09 去掉了，不会再变。
+   */
   private static adminOrder(o: PayOrder) {
-    return { ...o, amountYuan: fenToYuan(o.amount), refundedYuan: fenToYuan(o.refunded), beans: String(Number(o.creditMicro) / 1_000_000), refundableYuan: fenToYuan(refundable(o)) };
+    const { proof, ...rest } = o;
+    return {
+      ...rest, amountYuan: fenToYuan(o.amount), refundedYuan: fenToYuan(o.refunded), beans: String(Number(o.creditMicro) / 1_000_000),
+      proofs: readProof(proof).length,
+    };
+  }
+
+  /** 收款的人（领队收款码的单才有） */
+  private async withPayees<T extends { payeeUserId: bigint | null }>(rows: T[]) {
+    const ids = [...new Set(rows.map((r) => r.payeeUserId).filter((v): v is bigint => v !== null))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, shortId: true, nickname: true, avatar: true } }) : [];
+    const map = new Map(users.map((u) => [u.id.toString(), u]));
+    return rows.map((r) => ({ ...r, payeeUser: r.payeeUserId !== null ? map.get(r.payeeUserId.toString()) ?? null : null }));
   }
 
   /**
@@ -250,7 +234,9 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
   async adminOrders(q: { status?: string; who?: string; no?: string; beforeId?: string; size?: string }) {
     const where: Record<string, unknown> = {};
     if (q.status === 'refund') where.status = { in: ['part_refund', 'refunded'] };
-    else if (q.status && ['pending', 'paid', 'closed', 'part_refund', 'refunded'].includes(q.status)) where.status = q.status;
+    // manual = 领队收款码的单里还没了结的（等领队确认、领队说没收到）；dispute = 用户申请了平台介入、要平台处理的
+    else if (q.status === 'manual') where.status = { in: ['claimed', 'denied'] };
+    else if (q.status && ['pending', 'paid', 'closed', 'part_refund', 'refunded', 'dispute'].includes(q.status)) where.status = q.status;
     const who = (q.who ?? '').trim();
     if (who) {
       const id = await this.whoId(who);
@@ -265,26 +251,27 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     const groups = await this.prisma.payOrder.groupBy({ by: ['status'], _count: { _all: true } });
     const counts: Record<string, number> = {};
     for (const g of groups) counts[g.status] = g._count._all;
-    // 菜单上的提醒：有没有卡在「处理中」的退款
-    counts.refundProcessing = await this.prisma.payRefund.count({ where: { status: 'processing' } });
     return {
-      list: await this.withUsers(rows.map(PayService.adminOrder)),
+      list: await this.withPayees(await this.withUsers(rows.map(PayService.adminOrder))),
       nextBeforeId: rows.length === size ? rows[rows.length - 1].id : null,
       counts,
     };
   }
 
-  /** 一笔订单的全部：订单、它的退款单、支付宝发来的每一条通知 */
+  /**
+   * 一笔订单的全部：订单、支付宝发来的每一条通知。
+   * refunds：**只是历史记录**——退款功能去掉以前这笔订单上退过的（现在全库只有 12-09 试退的那 1 元）。只读，不会再有新的。
+   */
   async adminOrder(id: bigint) {
     const o = await this.prisma.payOrder.findUnique({ where: { id } });
     if (!o) throw new NotFoundException('没有这笔订单');
-    const [withUser] = await this.withUsers([PayService.adminOrder(o)]);
+    const [withUser] = await this.withPayees(await this.withUsers([PayService.adminOrder(o)]));
     const refunds = await this.prisma.payRefund.findMany({ where: { orderId: id }, orderBy: { id: 'desc' } });
     const notifies = await this.prisma.payNotify.findMany({ where: { orderNo: o.orderNo }, orderBy: { id: 'desc' }, take: 50 });
     const wallet = await this.prisma.aiWallet.findUnique({ where: { userId: o.userId }, select: { balance: true } });
     return {
       order: withUser,
-      /** 这个人现在有多少牵豆（退款前看一眼够不够扣） */
+      /** 这个人现在有多少牵豆 */
       userBeans: (Number(wallet?.balance ?? 0n) / 1_000_000).toFixed(2),
       refunds: refunds.map((r) => ({ ...r, amountYuan: fenToYuan(r.amount), beans: String(Number(r.debitMicro) / 1_000_000) })),
       notifies,
@@ -299,24 +286,18 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     return { note: r.note, ...(await this.adminOrder(id)) };
   }
 
-  async adminRefund(id: bigint, body: { yuan?: unknown; reason?: unknown }, adminId: number) {
-    const rf = await this.core.refund(id, body?.yuan, String(body?.reason ?? ''), adminId);
-    return { refund: { status: rf.status, note: rf.note }, ...(await this.adminOrder(id)) };
-  }
-
-  async adminRefundQuery(refundId: bigint) {
-    const rf = await this.core.refundQuery(refundId);
-    return { refund: { status: rf.status, note: rf.note }, ...(await this.adminOrder(rf.orderId)) };
-  }
-
-  /** 今天、这个月（按北京时间）收了多少、退了多少。收的按付款时间算，退的按退成的时间算 */
+  /**
+   * 今天、这个月（按北京时间）收了多少。收的按付款时间算。
+   * refund / refundCount：历史上退成的（退款功能去掉以前的那一笔），按退成的时间算；以后不会再有，这两项会一直是 0。
+   */
   async adminStats() {
     const bj = new Date(Date.now() + 8 * 3600_000);
     const dayFrom = new Date(Date.UTC(bj.getUTCFullYear(), bj.getUTCMonth(), bj.getUTCDate()) - 8 * 3600_000);
     const monthFrom = new Date(Date.UTC(bj.getUTCFullYear(), bj.getUTCMonth(), 1) - 8 * 3600_000);
     const paid = ['paid', 'part_refund', 'refunded'];
     const one = async (from: Date) => {
-      const p = await this.prisma.payOrder.aggregate({ where: { status: { in: paid }, paidAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
+      // 只算平台自己收的（充值）。领队用自己的收款码收的旅行款不经过平台，不算进来
+      const p = await this.prisma.payOrder.aggregate({ where: { payee: 'platform', status: { in: paid }, paidAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
       const r = await this.prisma.payRefund.aggregate({ where: { status: 'success', doneAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
       return { paid: fenToYuan(p._sum.amount ?? 0), paidCount: p._count._all, refund: fenToYuan(r._sum.amount ?? 0), refundCount: r._count._all };
     };

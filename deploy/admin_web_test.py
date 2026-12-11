@@ -145,7 +145,7 @@ def main():
                 P.locator('.login-box .btn').click()
                 P.locator('.shell .side').wait_for(state='visible', timeout=15000)
                 menu = P.locator('.side .item').all_inner_texts()
-                ok([m.split('\n')[0] for m in menu] == ['用户列表', '举报处理', '动态', '线路审核', '相亲活动', '群聊', '操作日志', '违法有害词', '开关与参数', 'App 版本'], '登录后左边是分级菜单（5 组 10 项）', menu)
+                ok([m.split('\n')[0] for m in menu] == ['用户列表', '举报处理', '动态', '线路审核', '相亲活动', '群聊', '订单', '收款码审核', '操作日志', '违法有害词', '开关与参数', 'App 版本'], '登录后左边是分级菜单（6 组 12 项）', menu)
                 ok(P.evaluate("sessionStorage.getItem('hn_admin_token')") == 'held-on-server' and P.evaluate("localStorage.length") == 0, '登录状态只放在这个标签页里（不写进浏览器的长期存储）')
 
                 print('【2 用户列表】')

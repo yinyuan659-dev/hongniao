@@ -227,34 +227,6 @@ export class AlipayClient {
     return { state: 'unknown', note: AlipayClient.err(r) };
   }
 
-  /**
-   * 退款（alipay.trade.refund）。同一个 refundNo 重复调不会多退。
-   * 支付宝的规矩：只有 fund_change = Y 才是「这一次真的退了」；别的情况（N、系统错误、网络不通）都要再用 refundQuery 问一次才算数。
-   * fail = 支付宝明确拒绝了（没权限、参数不对、余额不够、交易不能退…），钱没动。
-   */
-  async refund(orderNo: string, refundNo: string, fen: number, reason: string): Promise<AlipayAnswer> {
-    const a = await this.call('alipay.trade.refund', { out_trade_no: orderNo, out_request_no: refundNo, refund_amount: fenToYuan(fen), refund_reason: reason.slice(0, 80) });
-    if (!a.ok) return { state: 'unknown', note: a.note };
-    const r = a.r;
-    if (r.code === '10000') return r.fundChange === 'Y' ? { state: 'ok', note: '' } : { state: 'unknown', note: `fund_change=${String(r.fundChange ?? '').slice(0, 4)}` };
-    if ((r.code === '40004' && r.subCode !== 'ACQ.SYSTEM_ERROR') || r.code === '40002' || r.code === '40006') return { state: 'fail', note: AlipayClient.err(r) };
-    return { state: 'unknown', note: AlipayClient.err(r) };
-  }
-
-  /**
-   * 查一笔退款退没退成（alipay.trade.fastpay.refund.query）。
-   * ok = 支付宝说退成了且金额一致；fail = 支付宝明确说没有这笔退款（没收到，或者没退成）；unknown = 没问出来。
-   */
-  async refundQuery(orderNo: string, refundNo: string, fen: number): Promise<AlipayAnswer> {
-    const a = await this.call('alipay.trade.fastpay.refund.query', { out_trade_no: orderNo, out_request_no: refundNo });
-    if (!a.ok) return { state: 'unknown', note: a.note };
-    const r = a.r;
-    if (r.code !== '10000') return { state: 'unknown', note: AlipayClient.err(r) };
-    if (r.refundStatus === 'REFUND_SUCCESS') {
-      return yuanToFen(r.refundAmount) === fen ? { state: 'ok', note: '' } : { state: 'unknown', note: `支付宝退的金额对不上（${String(r.refundAmount).slice(0, 12)}）` };
-    }
-    // 文档：没返回 refund_status = 退款请求没收到，或者没退成
-    if (r.refundStatus === undefined || r.refundStatus === '') return { state: 'fail', note: '支付宝那边没有这笔退款' };
-    return { state: 'unknown', note: `refund_status=${String(r.refundStatus).slice(0, 30)}` };
-  }
+  // 这里原来有 refund（alipay.trade.refund）和 refundQuery（alipay.trade.fastpay.refund.query）。
+  // 2026-12-09 23:35 用户定：充了就不退——服务器不再调支付宝的退款接口，这两个方法删了。
 }

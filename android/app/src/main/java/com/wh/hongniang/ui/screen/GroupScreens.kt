@@ -213,7 +213,16 @@ data class TripPinInfo(
     val startDate: String = "",
     /** 每人起价（元） */
     val price: Int = 0,
+    /** 有要管的钱才有（支付第 2 步，2026-12-09）：卡片右边那行小字。没有是 null */
+    val payTip: TripPayTip? = null,
 )
+
+/**
+ * 线路卡右边的那行小字：kind = pay 给付钱的人（「定金还没付」「定金等领队确认」…）| collect 给领队（「2 笔等你确认」）。
+ * link 是点了去的那一页（网页里的路径，用内嵌网页打开）。
+ */
+@Serializable
+data class TripPayTip(val kind: String = "", val text: String = "", val link: String = "")
 
 /** 「12 月 6 日」；不是今年的带上年份。日期不是 YYYY-MM-DD 的样子就原样返回 */
 internal fun tripDateText(day: String, thisYear: Int = java.time.LocalDate.now().year): String {
@@ -228,9 +237,10 @@ internal fun yuanText(n: Int): String = "¥" + java.text.NumberFormat.getInteger
 /**
  * 线路群的聊天页顶上钉着的那张线路卡：封面、标题、哪天出发、多少钱；点了看线路详情（网页）。
  * 线路已经不在了（下架了）服务器回 404，这时不显示。reloadKey 变了就重新取一次（群的状态变了：线路下架时群会解散）。
+ * 有要管的钱时（我有一笔没付 / 等领队确认；我是领队、有人等我确认），右边的「看线路 ›」换成那句话，点它去 onLink 给的那一页。
  */
 @Composable
-fun TripPinCard(tripId: String, reloadKey: String, onOpen: () -> Unit) {
+fun TripPinCard(tripId: String, reloadKey: String, onLink: (String) -> Unit = {}, onOpen: () -> Unit) {
     var info by remember(tripId) { mutableStateOf<TripPinInfo?>(null) }
     LaunchedEffect(tripId, reloadKey) {
         info = runCatching { Api.getObj<TripPinInfo>("/trip/detail/$tripId") }.getOrNull()
@@ -255,7 +265,12 @@ fun TripPinCard(tripId: String, reloadKey: String, onOpen: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Text("看线路 ›", color = Color(0xFF8C7D83), fontSize = 12.5.sp, maxLines = 1)
+        val tip = t.payTip?.takeIf { it.text.isNotEmpty() && it.link.isNotEmpty() }
+        if (tip != null) {
+            Text("${tip.text} ›", color = Color(0xFFFF3D63), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.clickable { onLink(tip.link) })
+        } else {
+            Text("看线路 ›", color = Color(0xFF8C7D83), fontSize = 12.5.sp, maxLines = 1)
+        }
     }
 }
 

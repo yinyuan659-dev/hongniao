@@ -916,7 +916,7 @@ export function ChatRoomPage() {
         </span>
       </div>
       {/* 线路群顶上钉着这条线路（点了看线路详情）；活动群顶上钉着这个活动（时间、集合地点、费用，点了看活动详情） */}
-      {groupId && g?.kind === 'trip' && g.refId && g.refId !== '0' && <TripPin tripId={g.refId} onOpen={() => nav(`/trip/${g.refId}?from=group`)} />}
+      {groupId && g?.kind === 'trip' && g.refId && g.refId !== '0' && <TripPin tripId={g.refId} onOpen={() => nav(`/trip/${g.refId}?from=group`)} onLink={(p) => nav(p)} />}
       {groupId && g?.kind === 'event' && g.refId && g.refId !== '0' && <EventPin eventId={g.refId} onOpen={() => nav(`/event/${g.refId}?from=group`)} />}
       {pins.length > 0 && (
         <PinBar

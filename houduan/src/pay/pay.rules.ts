@@ -17,7 +17,10 @@ export const MICRO_PER_FEN = 10_000;
 export type PayChannel = 'alipay_pc' | 'alipay_wap';
 export const PAY_CHANNELS: PayChannel[] = ['alipay_pc', 'alipay_wap'];
 
-/** 订单状态。claimed / dispute 是第 2 步「领队收款码、手动确认」用的，现在不会出现 */
+/**
+ * 订单状态。claimed / dispute 是第 2 步「领队收款码、手动确认」用的。
+ * part_refund / refunded：只有历史上的充值单会有（退款功能 2026-12-09 去掉了）。旅行款的单不会是这两种（领队「标已退」也拿掉了）。
+ */
 export type OrderStatus = 'pending' | 'paid' | 'closed' | 'claimed' | 'dispute' | 'part_refund' | 'refunded';
 
 /** 分 → "1.00"（给支付宝、给人看） */
@@ -62,9 +65,8 @@ export function newNo(prefix: 'P' | 'R', now: Date = new Date()): string {
 }
 export const isNo = (s: unknown, prefix: 'P' | 'R'): s is string => typeof s === 'string' && new RegExp(`^${prefix}\\d{12}[0-9A-Z]{12}$`).test(s);
 
-/** 充值入账、退款扣回、退款没成功退回，在牵豆流水（ai_ledger）里的幂等键 */
+/** 充值入账在牵豆流水（ai_ledger）里的幂等键：同一个订单号只加一次 */
 export const creditKey = (orderNo: string) => `pay:${orderNo}`;
-export const refundBackKey = (refundNo: string) => `refund-back:${refundNo}`;
 
 /** 是不是 iPhone App 里的内嵌网页发来的请求（App 里只能苹果内购，服务器这边也拦一道） */
 export function isIosApp(ua: unknown): boolean {
@@ -120,18 +122,4 @@ export function checkNotify(order: OrderForCheck | null, params: Record<string, 
   }
   if (st === 'WAIT_BUYER_PAY' || st === 'TRADE_CLOSED') return { act: 'ignore', why: st };
   return { act: 'reject', why: `不认识的交易状态（${String(st).slice(0, 30)}）` };
-}
-
-// ---------- 退款 ----------
-
-/** 这笔订单现在最多还能退多少（分）。只有付了款、走平台收的才能退 */
-export function refundable(order: { status: string; amount: number; refunded: number; payee: string }): number {
-  if (order.payee !== 'platform') return 0;
-  if (order.status !== 'paid' && order.status !== 'part_refund') return 0;
-  return Math.max(0, order.amount - order.refunded);
-}
-
-/** 退了 refunded 分以后订单是什么状态 */
-export function statusAfterRefund(amount: number, refunded: number): OrderStatus {
-  return refunded >= amount ? 'refunded' : refunded > 0 ? 'part_refund' : 'paid';
 }

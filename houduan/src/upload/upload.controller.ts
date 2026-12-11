@@ -81,6 +81,20 @@ export class UploadController {
     }
   }
 
+  /**
+   * 传一张图到私有存储（2026-12-09，支付第 2 步）：dir = payee 收款码 | proof 付款截图。只收 JPG / PNG / WebP，最大 5MB。
+   * 返回 { key }（文件名，不是能直接打开的地址）：交收款码、点「我付了」时把它带上；看图要走各自带权限检查的接口。
+   */
+  @Post('private/:dir')
+  @UseGuards(JwtAuthGuard)
+  @Throttle(40, 3600)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 + 1 } }))
+  async privateImage(@Param('dir') dir: string, @UploadedFile() file?: Express.Multer.File) {
+    if (dir !== 'payee' && dir !== 'proof') throw new BadRequestException('dir 非法');
+    if (!file) throw new BadRequestException('缺少文件');
+    return { key: await this.uploads.putPrivate(dir, file) };
+  }
+
   /** kind: image | audio（video 走上面的落盘接口），form-data 字段名 file */
   @Post(':kind')
   @UseGuards(JwtAuthGuard)

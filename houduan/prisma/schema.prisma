@@ -94,7 +94,14 @@ model Trip {
   gatherPlace String    @map("gather_place") @db.VarChar(40)
   /// 起价，元
   price       Int
-  /// 总名额；confirmed = 领队自己记的「已经定下来的人数」，页面上「还剩几位」= quota - confirmed
+  /// 怎么收钱（支付第 2 步，样稿 design/17-trip-pay.html）：none 不在这里收（默认，老线路都是它）| deposit 只收定金 | split 定金 + 尾款 | full 一次付全款。
+  /// 钱是用户扫领队自己的收款码直接付给领队的，平台不经手；规矩见 src/pay/trip-pay.service.ts
+  payMode     String    @default("none") @map("pay_mode") @db.VarChar(10)
+  /// 定金，元 / 人（deposit、split 时有）
+  deposit     Int       @default(0)
+  /// 尾款（split）或者全款（full），元 / 人
+  balance     Int       @default(0)
+  /// 总名额；confirmed =「已经定下来的人数」（领队确认收到某个人的第一笔钱时自动加 1，领队也可以自己改），页面上「还剩几位」= quota - confirmed
   quota       Int
   confirmed   Int       @default(0)
   itinerary   String    @db.Text
@@ -1093,6 +1100,13 @@ model PayOrder {
   client      String    @default("") @db.VarChar(16)
   /// 下单时的客户端特征（User-Agent）
   ua          String    @default("") @db.VarChar(300)
+  /// 手动确认的单（领队收款码）：用户传的付款截图，JSON 数组，里面是私有存储里的文件名（最多 4 张；只有付款人、收款的领队、平台看得到）
+  proof       String    @default("") @db.VarChar(800)
+  /// 手动确认的单：这一笔上发生过的事，JSON 数组 [{ at, by: user | leader | admin | system, act, note? }]。
+  /// act：claim 我付了 | proof 加截图 | confirm 收到了 | deny 还没收到 | cancel 用户取消 | appeal 申请平台介入 | judge_paid / judge_closed / judge_back 平台的结论 | refunded 领队标已退 | remind 提醒领队
+  log         Json?
+  /// 手动确认的单：下一次提醒领队确认的时间（没有要提醒的是空）
+  remindAt    DateTime? @map("remind_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
@@ -1101,6 +1115,31 @@ model PayOrder {
   @@index([biz, bizId])
   @@index([payeeUserId, id])
   @@map("pay_order")
+}
+
+/// 收款方式（支付第 2 步）：每个人自己的微信 / 支付宝收款码。别人付给他的钱直接进他自己的账户，平台不经手。
+/// 现在用在：领队收旅行款。以后：给推荐人发推荐奖励也打到这里（用户 2026-12-09 说的）。
+/// 先审后用：新传的放在 xxPending，平台通过了才换到 xxCode；审的这段时间别人看到的还是原来那张。
+/// 图片在私有存储里（不是 /res/ 那种公开地址），存的是文件名；只有本人、平台、要付钱给他的人取得到。
+model UserPayee {
+  userId     BigInt    @id @map("user_id")
+  /// 给付款的人核对用的显示名，自己填（平台不存真实姓名，核对不了）
+  name       String    @default("") @db.VarChar(20)
+  /// 微信收款码：正在用的 / 等审核的 / 最近一次没通过或被作废的原因
+  wxCode     String    @default("") @map("wx_code") @db.VarChar(120)
+  wxPending  String    @default("") @map("wx_pending") @db.VarChar(120)
+  wxReject   String    @default("") @map("wx_reject") @db.VarChar(100)
+  /// 支付宝收款码
+  aliCode    String    @default("") @map("ali_code") @db.VarChar(120)
+  aliPending String    @default("") @map("ali_pending") @db.VarChar(120)
+  aliReject  String    @default("") @map("ali_reject") @db.VarChar(100)
+  /// 有等审核的码时：最早那张是什么时候传的（后台按它排队）
+  pendingAt  DateTime? @map("pending_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([pendingAt])
+  @@map("user_payee")
 }
 
 /// 退款单：只能由管理员在平台后台发起。充值的退款：退多少钱、扣回多少牵豆，牵豆不够扣就不让退。

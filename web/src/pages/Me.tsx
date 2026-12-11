@@ -241,7 +241,9 @@ export function MePage() {
       <div className="me-gh">{t('me.group.tools')}</div>
       <div className="me-card">
         {/* 领队后台：只有平台设成领队的人有这一行（发布线路、看约单、改名额） */}
-        {me.isLeader && <Cell icon="car" color="#ff3d63" title="领队后台" onClick={() => nav('/leader')}><Val /></Cell>}
+            {me.isLeader && <Cell icon="car" color="#ff3d63" title="领队后台" onClick={() => nav('/leader')}><Val /></Cell>}
+            {/* 收款方式（支付第 2 步）：自己的微信 / 支付宝收款码。现在只有领队用得上（收旅行款），所以只有领队有这一行；以后发推荐奖励也用它 */}
+            {me.isLeader && <Cell icon="wallet" color="#12b76a" title="收款方式" onClick={() => nav('/payee')}><Val /></Cell>}
         <Cell icon="link" color="#af52de" title={t('me.inviteCard')} onClick={() => nav('/invite-card')}><Val /></Cell>
       </div>
 

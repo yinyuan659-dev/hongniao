@@ -173,6 +173,79 @@ export class UploadService implements OnModuleInit {
     await this.client.removeObject(this.bucket, url.slice(prefix.length).split(/[?#]/)[0]).catch((e) => this.logger.warn(`remove ${url}: ${e?.message}`));
   }
 
+  // ---------- 私有存储（2026-12-09，支付第 2 步：收款码、付款截图） ----------
+  // 上面那些文件都在公开读的桶里（知道地址谁都能开）。收款码、付款截图不能这样：放在另一个没有公开读的桶里，
+  // 只能由后端取出来再交给有权看的人（本人、平台、要付钱 / 收钱的那一方）。外面拿 /res/<私有桶>/… 去开会被 MinIO 拒绝。
+
+  private get privBucket() {
+    return `${this.bucket}-private`;
+  }
+  private privReady = false;
+  private async ensurePriv() {
+    if (this.privReady) return;
+    if (!(await this.client.bucketExists(this.privBucket))) await this.client.makeBucket(this.privBucket);
+    this.privReady = true;
+  }
+
+  /** 私有存储里的文件名长这样：payee/2026-12-09/<uuid>.jpeg。别的样子一律不认（防止拿别的路径来取东西） */
+  static isPrivKey(key: unknown, dir?: 'payee' | 'proof'): key is string {
+    const m = typeof key === 'string' ? /^(payee|proof)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpeg|png|webp)$/.exec(key) : null;
+    return !!m && (!dir || m[1] === dir);
+  }
+
+  /** 存一张图到私有存储（只收 JPG / PNG / WebP，最大 5MB），返回文件名 */
+  async putPrivate(dir: 'payee' | 'proof', file: { buffer: Buffer; mimetype: string; size: number }): Promise<string> {
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('图片太大了，最大 5MB');
+    if (file.size < 200) throw new BadRequestException('图片是空的');
+    // 是什么图看文件开头的几个字节，不信上传时自己报的类型（报成图片、里面是别的东西的不收）
+    const kind = UploadService.sniffImage(file.buffer);
+    if (!kind) throw new BadRequestException('请传 JPG 或 PNG 的图片');
+    await this.ensurePriv();
+    const key = `${dir}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${kind}`;
+    await this.client.putObject(this.privBucket, key, file.buffer, file.size, { 'Content-Type': `image/${kind}` });
+    return key;
+  }
+
+  /** 看文件开头认出是哪种图：jpeg / png / webp；都不是返回 null */
+  static sniffImage(b: Buffer | undefined): 'jpeg' | 'png' | 'webp' | null {
+    if (!b || b.length < 12) return null;
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
+    if (b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a) return 'png';
+    if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+    return null;
+  }
+
+  /** 从私有存储里取一张图。调用的地方要先查过这个人有没有权看 */
+  async getPrivate(key: string): Promise<{ buffer: Buffer; mime: string }> {
+    if (!UploadService.isPrivKey(key)) throw new BadRequestException('图片不对');
+    await this.ensurePriv();
+    const stream = await this.client.getObject(this.privBucket, key).catch(() => null);
+    if (!stream) throw new BadRequestException('图片不在了');
+    const chunks: Buffer[] = [];
+    for await (const c of stream) chunks.push(c as Buffer);
+    return { buffer: Buffer.concat(chunks), mime: `image/${key.split('.').pop()}` };
+  }
+
+  /** 私有存储里现在有哪些文件、各是什么时候传的（清理没人用的旧图时用；只列样子对的文件名） */
+  async listPrivate(): Promise<{ key: string; at: Date }[]> {
+    await this.ensurePriv();
+    const out: { key: string; at: Date }[] = [];
+    const stream = this.client.listObjectsV2(this.privBucket, '', true);
+    for await (const o of stream as AsyncIterable<{ name?: string; lastModified?: Date }>) {
+      if (o.name && UploadService.isPrivKey(o.name)) out.push({ key: o.name, at: o.lastModified ?? new Date() });
+    }
+    return out;
+  }
+
+  /** 从私有存储里删掉这些文件（样子不对的文件名不理）。调用的地方要先确认没有人还在用它们 */
+  async removePrivate(keys: string[]): Promise<number> {
+    const list = keys.filter((k) => UploadService.isPrivKey(k));
+    if (!list.length) return 0;
+    await this.ensurePriv();
+    await this.client.removeObjects(this.privBucket, list);
+    return list.length;
+  }
+
   /**
    * 后台上传 apk：校验 zip 魔数（apk 就是 zip），按时间戳命名避免 CDN/浏览器缓存旧包，
    * 返回完整下载地址（PUBLIC_RES_BASE，默认 https://api.yyheart.com）供「App 版本」页直接保存。

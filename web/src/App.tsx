@@ -38,6 +38,8 @@ import { DeepChatPage } from './pages/DeepChat';
 import { AiFeePage, AiKeyPage, AiLedgerPage, AiTopupPage } from './pages/AiFee';
 import { LikesPage } from './pages/Likes';
 import { PayGoPage, PayResultPage } from './pages/Pay';
+import { TripPayPage } from './pages/TripPay';
+import { PayeeCodePage, PayeePage } from './pages/Payee';
 import { MatchHost } from './match';
 import { t } from './i18n';
 
@@ -48,7 +50,7 @@ function Shell() {
 
   useEffect(() => {
     wsManager.connect();
-    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人 + 没看的活动提醒
+    // 「消息」上的数字 = 没读的消息 + 新喜欢我的人 + 没看的提醒（相亲活动的 + 旅行款、收款码的，都在 /event/notices/summary 里）
     const load = () =>
       Promise.all([
         api<any[]>('/im/conversations').then((list) => list.reduce((s, c) => s + (c.muted ? 0 : c.unread ?? 0), 0)),
@@ -59,6 +61,11 @@ function Shell() {
     return wsManager.on((frame) => {
       // conv_refresh：会话列表有变化（群里进出、免打扰、解散、活动提醒看过了…）；ws_reopen：断线后重新连上，补拉一次
       if (frame.op === 'msg' || frame.op === 'match' || frame.op === 'conv_refresh' || frame.op === 'ws_reopen') load();
+      // 旅行款（支付第 2 步）：有人说付了 / 领队确认了 / 说没收到 / 平台给了结论，只推给当事人，顶部弹一句
+      if (frame.op === 'trip' && frame.data?.event === 'pay' && frame.data?.text) {
+        setToast(String(frame.data.text));
+        setTimeout(() => setToast(''), 3500);
+      }
       if (frame.op === 'notify') {
         const d = frame.data ?? {};
         // 活动提醒（新活动、我参加的活动改了 / 取消了、我发起的被下架了）：数字加上去，顶部弹一条
@@ -223,6 +230,10 @@ export function App() {
         <Route path="/trip/leaders" element={<LeaderboardPage />} />
         <Route path="/trip/leader/:id" element={<LeaderPage />} />
         <Route path="/trip/:id" element={<TripDetailPage />} />
+        {/* 支付第 2 步（样稿 design/17-trip-pay.html）：付一笔旅行款（定金 / 尾款 / 全款，扫领队的收款码）；我的收款方式、看 / 传一张收款码 */}
+        <Route path="/trip/:id/pay/:biz" element={<TripPayPage />} />
+        <Route path="/payee" element={<PayeePage />} />
+        <Route path="/payee/:kind" element={<PayeeCodePage />} />
         <Route path="/leader" element={<LeaderHomePage />} />
         <Route path="/leader/publish" element={<LeaderPublishPage />} />
         <Route path="/leader/trip/:id" element={<LeaderTripPage />} />

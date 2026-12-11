@@ -233,6 +233,16 @@ struct TripPinInfo: Codable {
     var startDate: String? = nil
     /// 每人起价（元）
     var price: Int? = nil
+    /// 有要管的钱才有（支付第 2 步，2026-12-09）：卡片右边那行小字。没有就是空的
+    var payTip: TripPayTip? = nil
+}
+
+/// 线路卡右边的那行小字：kind = pay 给付钱的人（「定金还没付」…）| collect 给领队（「2 笔等你确认」）。
+/// link 是点了去的那一页（网页里的路径）。**iPhone 上只显示 collect 这一种**：付钱的那一种不显示（这个 App 里不出付款入口）。
+struct TripPayTip: Codable {
+    var kind: String? = nil
+    var text: String? = nil
+    var link: String? = nil
 }
 
 /// 只用来问「这个人是不是领队」：GET /trip/leader/:id 是领队就有回的东西（里面的内容用不着），不是领队回 404
@@ -255,18 +265,22 @@ func yuanText(_ n: Int) -> String {
 
 /// 线路群的聊天页顶上钉着的那张线路卡：封面、标题、哪天出发、多少钱；点了看线路详情（网页）。
 /// 线路已经不在了（下架了）服务器回 404，这时不显示。reloadKey 变了就重新取一次（群的状态变了：线路下架时群会解散）。
+/// 我是领队、有人等我确认收款时，右边的「看线路 ›」换成「2 笔等你确认 ›」，点它去 onLink 给的那一页（2026-12-09 加的，在 Windows 上写的，没有编译验证过）。
 struct TripPinCard: View {
     let tripId: String
     let reloadKey: String
     let onOpen: () -> Void
+    /// 点了右边那行小字去哪一页（网页里的路径）。不给就不显示那行小字
+    var onLink: ((String) -> Void)? = nil
     @State private var info: TripPinInfo?
 
     var body: some View {
         // 外面这层一直在（没有卡片时是一条 0 高的透明条），下面的 .task 才有地方挂
         ZStack {
             if let info {
-                Button(action: onOpen) { card(info) }
-                    .buttonStyle(.plain)
+                // 整张卡片点了看线路；右边那行小字自己有点击（里面的点击先于外面的），所以这里不用 Button 包
+                card(info)
+                    .onTapGesture(perform: onOpen)
                     .padding(.horizontal, 12).padding(.bottom, 8)
             } else {
                 Color.clear.frame(height: 0)
@@ -295,13 +309,25 @@ struct TripPinCard: View {
                     .font(.system(size: 11)).foregroundStyle(HnTheme.ink3).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text("看线路 ›").font(.system(size: 12.5)).foregroundStyle(HnTheme.ink2).fixedSize()
+            if let link = collectLink(t), let onLink {
+                Text("\(t.payTip?.text ?? "") ›").font(.system(size: 12.5, weight: .bold)).foregroundStyle(HnTheme.rose).fixedSize()
+                    .contentShape(Rectangle())
+                    .onTapGesture { onLink(link) }
+            } else {
+                Text("看线路 ›").font(.system(size: 12.5)).foregroundStyle(HnTheme.ink2).fixedSize()
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .shadow(color: Color(red: 0.169, green: 0.110, blue: 0.133).opacity(0.07), radius: 7, x: 0, y: 4)
         .contentShape(Rectangle())
+    }
+
+    /// 右边那行小字点了去哪：只认「领队有钱等确认」这一种（kind = collect），而且字和路径都得有；别的返回 nil（显示「看线路 ›」）
+    private func collectLink(_ t: TripPinInfo) -> String? {
+        guard let tip = t.payTip, tip.kind == "collect", let text = tip.text, !text.isEmpty, let link = tip.link, !link.isEmpty else { return nil }
+        return link
     }
 }
 

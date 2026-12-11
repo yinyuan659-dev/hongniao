@@ -7,7 +7,19 @@ import { Page, Pager, Status, Tabs, Tag, Who, askText, confirmBox, fail, fmt, to
  * 线路审核（照 design/14-admin.html 第 3 组）：三种东西要审——新发布的线路、上架后改过内容的线路、领队改的一句话介绍。
  * 先审后发：通过的那一刻线路才显示，同时自动建好这条线路的群。已经上架的可以下架（违规时用，线路群跟着解散）。
  */
-interface Fields { title: string; videoUrl: string; coverUrl: string; startDate: string; days: number; gatherPlace: string; price: number; itinerary: string; feeNote: string }
+interface Fields {
+  title: string; videoUrl: string; coverUrl: string; startDate: string; days: number; gatherPlace: string; price: number; itinerary: string; feeNote: string;
+  /** 怎么收钱（支付第 2 步）：none 不在平台上收 | deposit 只收定金 | split 定金 + 尾款 | full 一次付全款；金额是每个人的，元 */
+  payMode?: string; deposit?: number; balance?: number;
+}
+/** 「怎么收钱」说成一句话 */
+function payText(f: { payMode?: string; deposit?: number; balance?: number }): string {
+  const y = (n?: number) => '¥' + (n ?? 0).toLocaleString('en-US');
+  if (f.payMode === 'deposit') return `只收定金 ${y(f.deposit)}`;
+  if (f.payMode === 'split') return `定金 ${y(f.deposit)} + 尾款 ${y(f.balance)}`;
+  if (f.payMode === 'full') return `一次付全款 ${y(f.balance)}`;
+  return '不在平台上收（钱怎么付，领队在群里跟大家说）';
+}
 interface Trip extends Fields {
   id: string; quota: number; confirmed: number; status: number; rejectReason: string; pending: Partial<Fields> | null; pendingAt: string | null;
   submittedAt: string; reviewedAt: string | null; leader: Brief | null; orders: number; phase: 'open' | 'departed' | 'ended' | null;
@@ -103,6 +115,9 @@ function TripDrawer({ t, onClose, onDone }: { t: Trip; onClose: () => void; onDo
   const next = t.status === 1 && t.pending ? t.pending : null;
   const val = (k: keyof Fields) => (next && next[k] !== undefined ? next[k] : t[k]);
   const changed = (k: keyof Fields) => !!next && next[k] !== undefined && String(next[k]) !== String(t[k]);
+  /** 怎么收钱：改过的那一版里带了就用新的（老版本页面提交的修改里没有这三样，等于没改） */
+  const payNow = payText(t);
+  const payNext = payText(next && next.payMode !== undefined ? next : t);
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return;
@@ -112,7 +127,10 @@ function TripDrawer({ t, onClose, onDone }: { t: Trip; onClose: () => void; onDo
   };
   const pass = async () => {
     if (!(await confirmBox(t.status === 0 ? '通过，上架？' : '通过这次修改？', t.status === 0 ? '通过后线路马上显示，并自动建好这条线路的群（领队是群主）。' : '通过后新内容换上去，群的名字、封面跟着改。'))) return;
-    act(() => post(`/trips/${t.id}/review`, { pass: true }), '已通过');
+    act(async () => {
+      const r = await post<{ payKept?: boolean }>(`/trips/${t.id}/review`, { pass: true });
+      if (r?.payKept) toast('等审核的这段时间已经有人在这条线路上付过钱：「怎么收钱」保持原来的没有换，其它内容换上去了', true);
+    }, '已通过');
   };
   const reject = async () => {
     const why = await askText('不通过的原因', { body: '领队在他的后台看得到这句话。', multiline: true, quick: REASONS, ok: '不通过', danger: true });
@@ -149,6 +167,11 @@ function TripDrawer({ t, onClose, onDone }: { t: Trip; onClose: () => void; onDo
                   <dd className={changed(k) ? 'changed' : ''}>{changed(k) && <s>{String(t[k])}</s>}{String(val(k))}</dd>
                 </div>
               ))}
+              <dt>怎么收钱</dt>
+              <dd className={payNext !== payNow ? 'changed' : ''} data-info="pay">
+                {payNext !== payNow && <s>{payNow}</s>}{payNext}
+                {payNext !== payText({}) && <><br /><small>用户约单进群以后，扫领队自己的收款码付给领队；钱不经过平台，平台不抽成、也退不了。领队的收款码在「支付 → 收款码审核」里看。</small></>}
+              </dd>
               <dt>名额</dt><dd>已定 {t.confirmed} / 共 {t.quota}（领队自己管，不用审）</dd>
               <dt>约单</dt><dd>{t.orders} 人</dd>
               <dt>提交时间</dt><dd>{fmt(t.pendingAt ?? t.submittedAt)}</dd>

@@ -123,7 +123,7 @@ export function PayGoPage() {
                   </div>
                 </div>
                 <div className="hn-pad" style={{ marginTop: 18 }}><button className="hn-btn" disabled={busy} onClick={pay}>{busy ? '正在打开支付宝…' : `支付宝支付 ¥${amount.toFixed(2)}`}</button></div>
-                <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>付款成功后回到 App，牵豆自动到账。<br />牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期</div>
+                <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>付款成功后回到 App，牵豆自动到账。<br />牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期<br />充值后不退款，请按需充值</div>
               </>
             )}
           </>

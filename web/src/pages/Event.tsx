@@ -441,22 +441,30 @@ export function EventDetailPage() {
   );
 }
 
-// ---------- 活动提醒 ----------
+// ---------- 提醒（相亲活动的 + 旅行款、收款码的） ----------
 
 interface Notice {
   id: string;
-  /** new 新活动 | time 时间改了 | place 地点改了 | cancel 取消了 | off 被下架 */
-  sub: 'new' | 'time' | 'place' | 'cancel' | 'off';
+  /** 哪一类：event 相亲活动 | pay 旅行款 | payee 收款码（2026-12-09 起后两种也在这一页里；老的回答里没有这一项，当 event） */
+  kind?: 'event' | 'pay' | 'payee';
+  /** 相亲活动的：new 新活动 | time 时间改了 | place 地点改了 | cancel 取消了 | off 被下架；旅行款 / 收款码的就是 pay / payee */
+  sub: 'new' | 'time' | 'place' | 'cancel' | 'off' | 'pay' | 'payee';
   title: string;
   body: string;
   at: string;
   unread: boolean;
-  /** 那个活动现在的样子；已经删掉了就是 null */
+  /** 相亲活动的提醒：那个活动现在的样子；已经删掉了就是 null */
   event: EventCardData | null;
+  /** 旅行款 / 收款码的提醒：点了去哪一页；没地方可去是 null */
+  link?: string | null;
 }
 const PAGE = 30;
 
-/** 活动提醒：新的在前。进这一页就算都看过了（服务器记的），左边带红条的是进来之前没看过的 */
+/**
+ * 提醒：新的在前。进这一页就算都看过了（服务器记的），左边带红条的是进来之前没看过的。
+ * 原来只有相亲活动的提醒（样稿 design/15-event.html 第 5 组）；旅行款、收款码的提醒也并进来了——有人说付了、领队确认 / 说没收到、
+ * 平台给了结论、收款码审核有结果，不在线的人回来在这里看得到。
+ */
 export function EventNoticesPage() {
   const nav = useNavigate();
   const back = useBack();
@@ -471,7 +479,9 @@ export function EventNoticesPage() {
   useEffect(() => {
     wsManager.connect();
     return wsManager.on((frame) => {
-      if ((frame.op === 'notify' && frame.event === 'event') || frame.op === 'ws_reopen') void first();
+      // 相亲活动的新提醒；旅行款 / 收款码有动静（服务器是先记下提醒、再发这一帧的）；断线重连
+      const pay = frame.op === 'trip' && (frame.data?.event === 'pay' || frame.data?.event === 'payee');
+      if ((frame.op === 'notify' && frame.event === 'event') || pay || frame.op === 'ws_reopen') void first();
     });
   }, []);
   const older = async () => {
@@ -494,16 +504,23 @@ export function EventNoticesPage() {
 
   return (
     <div className="hn-page" style={{ background: '#fbf7f5' }}>
-      <Nav title="活动提醒" onBack={back} right={<span className="tp-swt" data-act="notice-settings" onClick={() => nav('/event/settings')}>设置</span>} />
+      <Nav title="提醒" onBack={back} right={<span className="tp-swt" data-act="notice-settings" onClick={() => nav('/event/settings')}>设置</span>} />
       <div className="hn-scroll" style={{ paddingBottom: 24 }}>
-        {rows?.map((n) => (
+        {rows?.map((n) => (n.kind === 'pay' || n.kind === 'payee' ? (
+          // 旅行款 / 收款码的提醒：小标题 + 一句话；点了去那一笔的付款页 / 「约单的人」/ 收款方式
+          <div key={n.id} className={`ev-nt${n.unread ? ' unread' : ''}`} data-notice={n.kind} data-link={n.link ?? ''} style={n.link ? undefined : { cursor: 'default' }} onClick={() => n.link && nav(n.link)}>
+            <div className="hdr"><b className="pay">{n.title}</b>{n.kind === 'payee' ? '收款码' : '旅行款'}<span>{agoText(n.at)}</span></div>
+            <h4 style={{ fontWeight: 500, fontSize: 14 }}>{n.body}</h4>
+            {!n.link && <p>这一笔已经不在了</p>}
+          </div>
+        ) : (
           <div key={n.id} className={`ev-nt${n.unread ? ' unread' : ''}`} data-notice={n.sub} data-event={n.event?.id ?? ''} onClick={() => n.event && nav(`/event/${n.event.id}`)}>
             <div className="hdr"><b className={n.sub}>{n.title}</b>{ctx(n)}<span>{agoText(n.at)}</span></div>
             <h4>{n.event?.title ?? '这个活动已经不在了'}</h4>
             <p>{line(n)}</p>
           </div>
-        ))}
-        {rows && rows.length === 0 && <div className="tp-empty" style={{ whiteSpace: 'pre-line' }}>还没有提醒。{'\n'}附近的异性发起了活动、你参加的活动改了时间地点或者取消了，会在这里告诉你。</div>}
+        )))}
+        {rows && rows.length === 0 && <div className="tp-empty" style={{ whiteSpace: 'pre-line' }}>还没有提醒。{'\n'}附近的异性发起了活动、你参加的活动改了时间地点或者取消了、旅行的钱有人付了或者领队确认了，会在这里告诉你。</div>}
         {!rows && <div className="tp-empty">{err || '加载中…'}</div>}
         {more && <div className="hn-t2" style={{ textAlign: 'center', padding: '8px 0 4px', cursor: 'pointer' }} data-act="older" onClick={older}>{busy ? '加载中…' : '看更早的'}</div>}
       </div>

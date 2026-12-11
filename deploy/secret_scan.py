@@ -70,6 +70,18 @@ FORBIDDEN = re.compile(
     r'|^ios/signing/|AI进度文档|开发文档|deploy/dev_[fm]\.json|deploy/m1_(test|final)\.sh')
 
 
+def is_cert_jws(token):
+    """这一串的头是不是「带 x5c 证书链」的那种（苹果的交易凭证长这样；我们的登录令牌没有 x5c）。读不出来的一律当成不是"""
+    import base64
+    import json
+    head = token.split('.')[0]
+    try:
+        obj = json.loads(base64.urlsafe_b64decode(head + '=' * (-len(head) % 4)))
+    except Exception:
+        return False
+    return isinstance(obj, dict) and isinstance(obj.get('x5c'), list) and len(obj['x5c']) > 0
+
+
 def main():
     secrets = collect_secrets()
     if not secrets:
@@ -89,7 +101,12 @@ def main():
                 hits += 1
                 print('命中「%s」，在 %s' % (label, f))
         for label, pat in PATTERNS.items():
-            if pat.search(text):
+            found = pat.search(text)
+            if found and label == '登录令牌':
+                # 苹果样式的凭证（头里自带 x5c 证书链）不是我们的登录令牌：内购测试用的假凭证 houduan/scripts/iap-fixture.json
+                # 里全是这种（假证书链签的，私钥没落盘）。2026-12-11 提交时命中过。只要有一个不带 x5c 的，照样算命中。
+                found = any(not is_cert_jws(m.group(0)) for m in pat.finditer(text))
+            if found:
                 hits += 1
                 print('命中「%s」，在 %s' % (label, f))
     print('扫了 %d 个将要提交的文件，对照 %d 个密钥值和 %d 类样子，命中 %d 处' % (len(files), len(secrets), len(PATTERNS), hits))

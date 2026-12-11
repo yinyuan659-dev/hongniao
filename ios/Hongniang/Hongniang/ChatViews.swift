@@ -118,7 +118,8 @@ struct MessagesView: View {
         return list.firstIndex { (parseIsoDate($0.lastMsgAt) ?? .distantPast) < time } ?? list.count
     }
 
-    /// 「活动提醒」那一行：橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
+    /// 「提醒」那一行（原来叫「活动提醒」；2026-12-09 旅行款、收款码的提醒也并进了这一行，接口没变）：
+    /// 橙色的铃铛方头像，预览是最新一条提醒，红点是没看的条数；点进去是提醒列表（网页）
     private var noticeRow: some View {
         let last = notice?.last
         let text = last?.body ?? ""
@@ -129,7 +130,7 @@ struct MessagesView: View {
             listRow(time: fmtTime(last?.createdAt), sub: preview, badge: notice?.unread ?? 0) {
                 EventNoticeAvatar(size: 54)
             } title: {
-                Text("活动提醒").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                Text("提醒").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
             }
         }
         .buttonStyle(.plain)
@@ -678,7 +679,7 @@ struct ChatRoomView: View {
         VStack(spacing: 0) {
             // 线路群顶上钉着这条线路，点了看线路详情（网页；?from=group 让那一页的「进入群聊」直接退回这里，不再叠一层聊天页）。
             if let tripId = pinnedTripId {
-                TripPinCard(tripId: tripId, reloadKey: g?.state ?? "") { pushRoute = .web("/trip/\(tripId)?from=group") }
+                TripPinCard(tripId: tripId, reloadKey: g?.state ?? "", onOpen: { pushRoute = .web("/trip/\(tripId)?from=group") }, onLink: { path in pushRoute = .web(path) })
             }
             // 活动群顶上钉着这个活动（时间、集合地点、费用），点了看活动详情
             if let eventId = pinnedEventId {

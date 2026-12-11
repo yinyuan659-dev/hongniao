@@ -1,22 +1,23 @@
 /**
  * 本机不连数据库、不调支付宝，把支付的规矩和流程跑一遍（src/pay/pay.rules.ts、pay.core.ts）：
- * 下单、通知验签和核对、入账只加一次、查单兜底、到点关单、关了以后才付的、退款（牵豆不够扣、退成、没退成、结果不明）。
+ * 下单、通知验签和核对、入账只加一次、查单兜底、到点关单、关了以后才付的。
+ * **没有退款**（用户 2026-12-09 23:35 定：充了就不退，后台的按钮和后端的退款代码都去掉）——最后一段核对的是「退款这条路确实没了」。
  *
- * 用的是：放在内存里的假数据库、假钱包（规矩和 ai-wallet.service.ts 的 credit / charge 一样：同一个键只算一次、不够扣报 no_balance）、
- * 假支付宝（查单、关单、退款回什么由测试说了算）。通知的签名是真验的：临时生成一把密钥冒充支付宝来签，
+ * 用的是：放在内存里的假数据库、假钱包（规矩和 ai-wallet.service.ts 的 credit 一样：同一个键只算一次）、
+ * 假支付宝（查单、关单回什么由测试说了算）。通知的签名是真验的：临时生成一把密钥冒充支付宝来签，
  * 验签走的是真的那段代码（alipay.client.ts 的 notifySignOk + 官方 SDK），而且通知先按表单格式编码、再照 express 的办法解回来。
  *
- * 这里测不到的（要在服务器上测）：真的支付宝签的通知、真的数据库里两个请求同时进来（靠唯一键挡）、真的付款和退款。
+ * 这里测不到的（要在服务器上测）：真的支付宝签的通知、真的数据库里两个请求同时进来（靠唯一键挡）、真的付款。
  *
  * 用法（PowerShell）：cd houduan; npx ts-node -T scripts/pay-try.ts
  */
 import { createSign, generateKeyPairSync } from 'node:crypto';
-import { BadRequestException } from '@nestjs/common';
-import type { PayOrder, PayRefund } from '@prisma/client';
+import type { PayOrder } from '@prisma/client';
 import { AlipaySdk } from 'alipay-sdk';
-import { AlipayAnswer, AlipayTrade, notifySignOk } from '../src/pay/alipay.client';
-import { CLOSE_GRACE_MS, GIVE_UP_MS, NewOrder, NewRefund, OrderPatch, PayCore, PayStore, REFUND_SETTLE_MS } from '../src/pay/pay.core';
-import { bjTime, checkNotify, fenToYuan, guessChannel, isIosApp, isNo, newNo, parseBjTime, refundable, statusAfterRefund, yuanToFen } from '../src/pay/pay.rules';
+import { AlipayAnswer, AlipayClient, AlipayTrade, notifySignOk } from '../src/pay/alipay.client';
+import { CLOSE_GRACE_MS, GIVE_UP_MS, NewOrder, OrderPatch, PayCore, PayStore } from '../src/pay/pay.core';
+import * as rules from '../src/pay/pay.rules';
+import { bjTime, checkNotify, fenToYuan, guessChannel, isIosApp, isNo, newNo, parseBjTime, yuanToFen } from '../src/pay/pay.rules';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const qs = require('qs');
@@ -77,14 +78,13 @@ const tick = (ms: number) => { clock = new Date(clock.getTime() + ms); };
 
 class FakeStore implements PayStore {
   orders: PayOrder[] = [];
-  refunds: PayRefund[] = [];
   notifies: { id: bigint; orderNo: string; tradeStatus: string; verified: boolean; result: string; note: string }[] = [];
   private seq = 0n;
   private next() { this.seq += 1n; return this.seq; }
   async createOrder(d: NewOrder) {
     const o: PayOrder = {
       id: this.next(), bizId: 0n, payee: 'platform', payeeUserId: null, confirmMode: 'auto', platformFee: 0, status: 'pending', tradeNo: '', buyerId: '',
-      paidAt: null, confirmedBy: '', confirmedAt: null, closeReason: '', closedAt: null, refunded: 0, createdAt: now(), updatedAt: now(), ...d,
+      paidAt: null, confirmedBy: '', confirmedAt: null, closeReason: '', closedAt: null, refunded: 0, proof: '', log: null, remindAt: null, createdAt: now(), updatedAt: now(), ...d,
     };
     this.orders.push(o);
     return { ...o };
@@ -105,30 +105,6 @@ class FakeStore implements PayStore {
   async dueOrders(before: Date, take: number) { return this.orders.filter((o) => o.status === 'pending' && o.expireAt < before).slice(0, take).map((o) => ({ ...o })); }
   async saveNotify(d: { orderNo: string; tradeStatus: string }) { const id = this.next(); this.notifies.push({ id, orderNo: d.orderNo, tradeStatus: d.tradeStatus, verified: false, result: '', note: '' }); return id; }
   async markNotify(id: bigint, d: { verified: boolean; result: string; note: string }) { Object.assign(this.notifies.find((n) => n.id === id)!, d); }
-  async createRefund(d: NewRefund) {
-    const r: PayRefund = { id: this.next(), status: 'processing', note: '', doneAt: null, createdAt: now(), updatedAt: now(), ...d };
-    this.refunds.push(r);
-    return { ...r };
-  }
-  async refundById(id: bigint) { const r = this.refunds.find((x) => x.id === id); return r ? { ...r } : null; }
-  async processingRefund(orderId: bigint) { const r = this.refunds.find((x) => x.orderId === orderId && x.status === 'processing'); return r ? { ...r } : null; }
-  async staleRefunds(before: Date, take: number) { return this.refunds.filter((r) => r.status === 'processing' && r.createdAt < before).slice(0, take).map((r) => ({ ...r })); }
-  async refundSucceeded(refundId: bigint, at: Date) {
-    const r = this.refunds.find((x) => x.id === refundId);
-    if (!r || r.status !== 'processing') return false;
-    Object.assign(r, { status: 'success', note: '', doneAt: at });
-    const o = this.orders.find((x) => x.id === r.orderId)!;
-    o.refunded += r.amount;
-    o.status = statusAfterRefund(o.amount, o.refunded);
-    return true;
-  }
-  async refundFailed(refundId: bigint, note: string, at: Date) {
-    const r = this.refunds.find((x) => x.id === refundId);
-    if (!r || r.status !== 'processing') return false;
-    Object.assign(r, { status: 'failed', note, doneAt: at });
-    return true;
-  }
-  async noteRefund(refundId: bigint, note: string) { const r = this.refunds.find((x) => x.id === refundId); if (r && r.status === 'processing') r.note = note; }
   last() { return this.orders[this.orders.length - 1]; }
   lastNotify() { return this.notifies[this.notifies.length - 1]; }
 }
@@ -144,17 +120,6 @@ class FakeWallet {
     this.bal.set(String(userId), (this.bal.get(String(userId)) ?? 0) + micro);
     return { added: true };
   }
-  async charge(userId: bigint, micro: number, type: string, refKey: string) {
-    const k = `${userId}:${type}:${refKey}`;
-    if (this.keys.has(k)) return { charged: false };
-    const b = this.bal.get(String(userId)) ?? 0;
-    if (b < micro) throw new BadRequestException({ message: '牵豆不足', reason: 'no_balance' });
-    this.keys.add(k);
-    this.bal.set(String(userId), b - micro);
-    return { charged: true };
-  }
-  /** 花掉一些（模拟用户拿牵豆去用了） */
-  spend(u: bigint, beans: number) { this.bal.set(String(u), (this.bal.get(String(u)) ?? 0) - beans * MICRO); }
 }
 
 const NONE: AlipayTrade = { state: 'none', tradeNo: '', totalFen: -1, buyerId: '', paidAt: null, note: 'ACQ.TRADE_NOT_EXIST' };
@@ -163,8 +128,6 @@ class FakeAlipay {
   sellerId = SELLER;
   trades = new Map<string, AlipayTrade>();
   closeAnswer: AlipayAnswer = { state: 'ok', note: '' };
-  refundAnswer: AlipayAnswer = { state: 'ok', note: '' };
-  refundQueryAnswer: AlipayAnswer = { state: 'ok', note: '' };
   calls: string[] = [];
   count(what: string) { return this.calls.filter((c) => c.startsWith(what)).length; }
   payUrl(channel: string, o: { orderNo: string; amountFen: number; expireAt: Date; notifyUrl: string; returnUrl: string }) {
@@ -174,8 +137,6 @@ class FakeAlipay {
   verifyNotify(p: Record<string, unknown>): p is Record<string, string> { return notifySignOk(sdk, p); }
   async query(no: string) { this.calls.push(`query ${no}`); return this.trades.get(no) ?? NONE; }
   async close(no: string) { this.calls.push(`close ${no}`); return this.closeAnswer; }
-  async refund(no: string, rno: string, fen: number) { this.calls.push(`refund ${no} ${rno} ${fen}`); return this.refundAnswer; }
-  async refundQuery(no: string, rno: string, fen: number) { this.calls.push(`refundQuery ${no} ${rno} ${fen}`); return this.refundQueryAnswer; }
   paid(o: { orderNo: string; amount: number }, fen = o.amount): AlipayTrade {
     return { state: 'paid', tradeNo: '2026120922001400009999999999', totalFen: fen, buyerId: '2088102100000001', paidAt: parseBjTime('2026-12-09 18:31:00'), note: 'TRADE_SUCCESS' };
   }
@@ -190,7 +151,6 @@ function setup(opt: { on?: boolean; ready?: boolean } = {}) {
   const core = new PayCore({
     store, wallet, alipay: () => (sw.ready ? (alipay as any) : null), topupOn: async () => sw.on,
     lock: async (k, sec) => { if ((locks.get(k) ?? 0) > clock.getTime()) return false; locks.set(k, clock.getTime() + sec * 1000); return true; },
-    unlock: async (k) => { locks.delete(k); },
     siteBase: 'https://gphnai.com', now,
   });
   return { store, wallet, alipay, core, sw, locks };
@@ -213,9 +173,6 @@ async function main() {
   ok(isNo(no, 'P') && no.length === 25 && no.startsWith('P261209180000') && !isNo(no, 'R') && !isNo('P123', 'P') && newNo('P', now()) !== no, `单号 ${no}：25 位、带北京时间、两次不一样`);
   ok(guessChannel('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Mobile/15E148 Safari/604.1') === 'alipay_wap' && guessChannel('Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile') === 'alipay_wap' && guessChannel(META.ua) === 'alipay_pc', '手机 → 手机网站支付，电脑 → 电脑网站支付');
   ok(isIosApp('Mozilla/5.0 (iPhone) PeiwanApp/iOS') && !isIosApp(META.ua), '带 PeiwanApp/iOS 的认得出来');
-  ok(refundable({ status: 'paid', amount: 1000, refunded: 0, payee: 'platform' }) === 1000 && refundable({ status: 'part_refund', amount: 1000, refunded: 400, payee: 'platform' }) === 600
-    && refundable({ status: 'pending', amount: 1000, refunded: 0, payee: 'platform' }) === 0 && refundable({ status: 'refunded', amount: 1000, refunded: 1000, payee: 'platform' }) === 0
-    && refundable({ status: 'paid', amount: 1000, refunded: 0, payee: 'leader_qr' }) === 0, '还能退多少：付了的能退、退过的减掉、没付 / 退完 / 不是平台收的不能退');
 
   console.log('二、通知的核对（验签通过以后）');
   {
@@ -299,6 +256,15 @@ async function main() {
     ok(t.store.notifies.length === 13, `每一条通知都留了底（${t.store.notifies.length} 条）`);
     await refused(() => t.core.result('P123'), /没有这笔订单/, '问一个不像订单号的');
     await refused(() => t.core.result(newNo('P', now())), /没有这笔订单/, '问一个不存在的订单号');
+    {
+      // 领队收款码的旅行款（第 2 步）和充值在同一张表里、单号是同一种样子：这个不用登录的接口不能查到它
+      const q = { ...t.store.last(), id: 9_999n, orderNo: newNo('P', now()), biz: 'trip_deposit', payee: 'leader_qr', confirmMode: 'manual', channel: 'qr_wx', status: 'claimed' };
+      t.store.orders.push(q);
+      const before = t.alipay.calls.length;
+      await refused(() => t.core.result(q.orderNo), /没有这笔订单/, '问一张旅行款的单（领队收款码）→ 当作没有');
+      ok(t.alipay.calls.length === before, '也没有为它去问支付宝');
+      t.store.orders.pop();
+    }
 
     t.sw.ready = false;
     const o2 = await t.store.createOrder({ orderNo: newNo('P', now()), userId: U, biz: 'topup', channel: 'alipay_wap', amount: 100, creditMicro: 1_000_000n, expireAt: new Date(clock.getTime() + 900_000), title: 't', ip: '', client: 'web', ua: '' });
@@ -375,79 +341,32 @@ async function main() {
     ok(again.order.status === 'closed' && t.wallet.of(U) === 91, 'B 已经关了，后台查单，支付宝说没付 → 不变');
   }
 
-  console.log('七、退款');
+  console.log('七、没有退款（充了就不退）');
   {
     const t = setup();
-    await t.core.createTopup(U, 10, 'alipay_pc', META);
+    // 退款这条路确实没了：流程里没有、支付宝那一层没有、规矩里也没有
+    const core = t.core as unknown as Record<string, unknown>;
+    ok(['refund', 'refundQuery', 'settleRefund'].every((k) => core[k] === undefined), '支付的流程里没有「退款」「查退款结果」这两个动作了');
+    const client = AlipayClient.prototype as unknown as Record<string, unknown>;
+    ok(client.refund === undefined && client.refundQuery === undefined && typeof client.query === 'function' && typeof client.close === 'function', '连支付宝的那一层也不会调退款接口了（查单、关单还在）');
+    const r = rules as unknown as Record<string, unknown>;
+    ok(['refundable', 'statusAfterRefund', 'refundBackKey'].every((k) => r[k] === undefined), '规矩里没有「还能退多少」这些了');
+    ok(Object.keys(await t.core.sweep()).join() === 'orders', '每分钟那一轮只管到期的订单，不再管退款');
+
+    // 历史上退过的那一笔（退款功能去掉以前，12-09 试着退过 1 元，订单现在是「部分退款」）：之后支付宝再发通知来，不能把牵豆又加一遍
+    await t.core.createTopup(U, 5, 'alipay_wap', META);
     const o = t.store.last();
     const st = () => t.store.orders.find((x) => x.id === o.id)!;
-    await refused(() => t.core.refund(o.id, '1', '用户要求退款', 1), /不能退款/, '还没付款的订单');
     await t.core.handleNotify(notifyOf(o), '110.75.1.1');
-    ok(st().status === 'paid' && t.wallet.of(U) === 10, '付了 10 元，有 10 牵豆');
-    await refused(() => t.core.refund(o.id, '0', '用户要求退款', 1), /金额不对/, '退 0 元');
-    await refused(() => t.core.refund(o.id, '1.001', '用户要求退款', 1), /金额不对/, '退 1.001 元');
-    await refused(() => t.core.refund(o.id, '1', ' ', 1), /原因/, '不写原因');
-    await refused(() => t.core.refund(o.id, '10.01', '用户要求退款', 1), /最多还能退 10\.00/, '退得比付的多');
-    await refused(() => t.core.refund(999n, '1', '用户要求退款', 1), /没有这笔订单/, '不存在的订单');
-    ok(t.alipay.count('refund') === 0 && t.wallet.of(U) === 10 && t.store.refunds.length === 0, '上面这些都没碰支付宝、没扣牵豆、没建退款单');
-
-    t.wallet.spend(U, 4);
-    await refused(() => t.core.refund(o.id, '8', '用户要求退款', 1), /不够扣/, '花掉了 4 牵豆还剩 6，要退 8 元');
-    ok(t.alipay.count('refund') === 0 && t.wallet.of(U) === 6 && t.store.refunds[0].status === 'failed' && /不够扣/.test(t.store.refunds[0].note) && st().status === 'paid', '没让支付宝退钱、牵豆没动、退款单记成「没退成：牵豆不够扣」、订单不变');
-
-    const r1 = await t.core.refund(o.id, '5', '用户要求退款', 7);
-    ok(r1.status === 'success' && r1.adminId === 7 && r1.amount === 500 && r1.debitMicro === 5_000_000n && isNo(r1.refundNo, 'R'), '退 5 元：退成了，记了是哪个管理员');
-    ok(t.wallet.of(U) === 1 && st().status === 'part_refund' && st().refunded === 500, '牵豆 6 → 1，订单「部分退款」、已退 5 元');
-    ok(t.alipay.calls.includes(`refund ${o.orderNo} ${r1.refundNo} 500`), '支付宝收到的是：这笔订单、这个退款单号、500 分');
-    await refused(() => t.core.refund(o.id, '5.01', '再退', 1), /最多还能退 5\.00/, '再退 5.01 元');
-
-    t.wallet.bal.set(String(U), 5 * MICRO);
-    t.alipay.refundAnswer = { state: 'fail', note: '40004 ACQ.SELLER_BALANCE_NOT_ENOUGH 卖家余额不足' };
-    const r2 = await t.core.refund(o.id, '2', '用户要求退款', 1);
-    ok(r2.status === 'failed' && /SELLER_BALANCE/.test(r2.note) && t.wallet.of(U) === 5 && st().refunded === 500, '支付宝明确拒绝（商户余额不足）：退款单「没退成」，扣掉的 2 牵豆加回去了，订单不变');
-
-    t.alipay.refundAnswer = { state: 'unknown', note: '网络不通' };
-    const r3 = await t.core.refund(o.id, '2', '用户要求退款', 1);
-    ok(r3.status === 'processing' && t.wallet.of(U) === 3 && st().refunded === 500, '支付宝没回话：退款单「处理中」，2 牵豆先扣着，订单先不变');
-    await refused(() => t.core.refund(o.id, '1', '再退一笔', 1), /还没出结果/, '上一笔还在处理中就想再退');
-    t.alipay.refundQueryAnswer = { state: 'fail', note: '支付宝那边没有这笔退款' };
-    ok((await t.core.refundQuery(r3.id)).status === 'processing' && t.wallet.of(U) === 3, '马上查结果，支付宝说没有这笔 → 先不当真（刚提交），还是处理中');
-    tick(60_000);
-    ok((await t.core.sweep()).refunds === 0, '一分钟后的那一轮：还不到两分钟，不去问');
-    tick(REFUND_SETTLE_MS);
-    t.alipay.refundQueryAnswer = { state: 'unknown', note: '20000 系统繁忙' };
-    ok((await t.core.sweep()).refunds === 1 && (await t.store.refundById(r3.id))!.status === 'processing' && /系统繁忙/.test((await t.store.refundById(r3.id))!.note), '三分钟后的那一轮自动去问，没问出来 → 还是处理中，记下支付宝回的话');
-    t.alipay.refundQueryAnswer = { state: 'ok', note: '' };
-    const q = await t.core.refundQuery(r3.id);
-    ok(q.status === 'success' && t.wallet.of(U) === 3 && st().refunded === 700 && st().status === 'part_refund', '后台点「查结果」，支付宝说退成了 → 退款单「退成了」，订单已退 7 元，牵豆不再动');
-    ok((await t.core.refundQuery(r3.id)).status === 'success' && st().refunded === 700, '再点一次「查结果」：不会重复记');
-
-    t.alipay.refundAnswer = { state: 'unknown', note: '网络不通' };
-    const r4 = await t.core.refund(o.id, '1', '用户要求退款', 1);
-    tick(REFUND_SETTLE_MS + 1000);
-    t.alipay.refundQueryAnswer = { state: 'fail', note: '支付宝那边没有这笔退款' };
-    const q4 = await t.core.refundQuery(r4.id);
-    ok(q4.status === 'failed' && t.wallet.of(U) === 3 && st().refunded === 700, '另一笔没回话的，两分钟后查，支付宝说没有这笔 → 「没退成」，牵豆加回去');
-    await t.core.refundQuery(r4.id);
-    ok(t.wallet.of(U) === 3, '再查一次：牵豆不会多加');
-
-    t.alipay.refundAnswer = { state: 'ok', note: '' };
-    const r5 = await t.core.refund(o.id, '3', '全部退完', 1);
-    ok(r5.status === 'success' && st().status === 'refunded' && st().refunded === 1000 && t.wallet.of(U) === 0, '把剩下的 3 元退完：订单「已退款」，牵豆 0');
-    await refused(() => t.core.refund(o.id, '0.01', '再退', 1), /不能退款/, '退完了还想退');
-    ok((await t.core.handleNotify(notifyOf(o, { refund_fee: '10.00', gmt_refund: '2026-12-09 19:00:00.000' }), '110.75.1.1')) === 'success' && t.store.lastNotify().result === 'dup' && t.wallet.of(U) === 0 && st().status === 'refunded',
-      '退款以后支付宝又发来一条「付款成功」（带退款金额的那种）→ success，不会把牵豆又加回来');
-    ok((await t.core.handleNotify(notifyOf(o, { trade_status: 'TRADE_CLOSED' }), '110.75.1.1')) === 'success' && t.store.lastNotify().result === 'ignored' && st().status === 'refunded', '全额退款后的「交易关闭」通知 → success，不用处理');
-
-    // 同一笔订单同时点两次退款
-    await t.core.createTopup(1003n, 5, 'alipay_pc', META);
-    const o2 = t.store.last();
-    await t.core.handleNotify(notifyOf(o2), '110.75.1.1');
-    const both = await Promise.allSettled([t.core.refund(o2.id, '5', '同时点了两次', 1), t.core.refund(o2.id, '5', '同时点了两次', 1)]);
-    ok(both.filter((b) => b.status === 'fulfilled').length === 1 && t.wallet.of(1003n) === 0 && t.store.orders.find((x) => x.id === o2.id)!.refunded === 500, '同时点两次退 5 元：只成一次，只扣一次');
-
-    t.sw.ready = false;
-    await refused(() => t.core.refund(o2.id, '1', '用户要求退款', 1), /没配好支付宝/, '服务器上支付宝没配好时退款');
+    ok(st().status === 'paid' && t.wallet.of(U) === 5, '付了 5 元，有 5 牵豆');
+    Object.assign(st(), { status: 'part_refund', refunded: 100 }); // 把它摆成历史上那一笔的样子
+    ok((await t.core.handleNotify(notifyOf(o, { refund_fee: '1.00', gmt_refund: '2026-12-09 19:34:00.000' }), '110.75.1.1')) === 'success' && t.store.lastNotify().result === 'dup' && t.wallet.of(U) === 5 && st().status === 'part_refund' && st().refunded === 100,
+      '历史上「部分退款」的单又收到一条「付款成功」（带退款金额的那种）→ success，牵豆不会又加一遍，订单不变');
+    ok((await t.core.result(o.orderNo)).status === 'part_refund' && (await t.core.result(o.orderNo)).refunded === '1.00' && t.alipay.count('query') === 0, '页面来问这一笔：还是「部分退款、已退 1.00」，不会去问支付宝');
+    const synced = await t.core.sync((await t.store.orderById(o.id))!, { force: true });
+    ok(/不用查/.test(synced.note) && st().status === 'part_refund', '后台对它点「向支付宝查单」：这笔订单不用查，不变');
+    Object.assign(st(), { status: 'refunded', refunded: 500 });
+    ok((await t.core.handleNotify(notifyOf(o, { trade_status: 'TRADE_CLOSED' }), '110.75.1.1')) === 'success' && t.store.lastNotify().result === 'ignored' && st().status === 'refunded' && t.wallet.of(U) === 5, '历史上「已退款」的单收到「交易关闭」的通知 → success，不用处理');
   }
 
   console.log(failed ? `\n有 ${failed} 项不对` : '\n全部通过');

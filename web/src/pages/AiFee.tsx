@@ -376,7 +376,9 @@ export function AiTopupPage() {
         </div>
         {can && env === 'android_app' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>会打开手机浏览器，用支付宝付款；付完回到这里，牵豆自动到账</div>}
         {can && env === 'wechat' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>微信里打不开支付宝，下一步教你换到手机浏览器里付款</div>}
-        <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期</div>
+        {/* 「充值后不退款」（用户 2026-12-09 23:24 让写的；协议第五条第 7 款也写了）只在真的能付款时出现：
+            收款没开、iPhone 的 App 里这一页要和以前一模一样，那两种不加这句 */}
+        <div className="hn-t3" data-info="topup-note" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期{can && <><br />充值后不退款，请按需充值</>}</div>
       </div>
 
       {link && (

@@ -69,7 +69,7 @@ export function SettingsPage() {
               <div className="row">
                 <div>
                   <b>允许用户充值</b>
-                  <p>档位 {pay.data?.amounts.join('、') ?? '…'} 元，1 元 = 1 牵豆（支付宝收的 1% 手续费平台出）。订单 15 分钟不付自动关。退款在「支付 → 订单」里做。</p>
+                  <p>档位 {pay.data?.amounts.join('、') ?? '…'} 元，1 元 = 1 牵豆（支付宝收的 1% 手续费平台出）。订单 15 分钟不付自动关。充了就不退，没有退款。</p>
                 </div>
                 {pay.data ? <Switch on={pay.data.topupOn} onChange={setTopup} disabled={!pay.data.alipayReady && !pay.data.topupOn} /> : <small>…</small>}
               </div>

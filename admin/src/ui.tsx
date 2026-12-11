@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, Brief } from './api';
+import { ApiError, Brief, getToken } from './api';
 
 /** 后台各页共用的小零件：提示、确认框、输入框、表格外壳、分类小标签、翻页、开关、头像、时间 */
 
@@ -184,6 +184,33 @@ export function Media({ images, video }: { images?: string[]; video?: string }) 
       {video && <a className="vid" href={video} target="_blank" rel="noreferrer">▶ 看视频</a>}
     </div>
   );
+}
+
+/**
+ * 私有存储里的图（收款码、付款截图）：要带着管理员的登录身份去取（path 是 /api/admin 后面那一段），取回来变成只在这个页面里能用的地址。
+ * 点了在新标签页里看大图。
+ */
+export function PrivImg({ path, size = 120 }: { path: string; size?: number }) {
+  const [st, setSt] = useState<{ url: string; err: string }>({ url: '', err: '' });
+  useEffect(() => {
+    let alive = true;
+    let made = '';
+    setSt({ url: '', err: '' });
+    fetch('/api/admin' + path, { headers: { Authorization: 'Bearer ' + getToken() } })
+      .then(async (r) => {
+        if (!(r.headers.get('content-type') ?? '').startsWith('image/')) {
+          const j = await r.json().catch(() => null);
+          throw new Error(j?.msg || '图片打不开');
+        }
+        return r.blob();
+      })
+      .then((b) => { made = URL.createObjectURL(b); if (alive) setSt({ url: made, err: '' }); else URL.revokeObjectURL(made); })
+      .catch((e) => alive && setSt({ url: '', err: e instanceof Error ? e.message : '图片打不开' }));
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [path]);
+  const box = { width: size, height: size, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' } as const;
+  if (!st.url) return <span style={{ ...box, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: 'var(--ink-3)', textAlign: 'center' }}>{st.err || '正在取…'}</span>;
+  return <a href={st.url} target="_blank" rel="noreferrer"><img src={st.url} alt="" style={{ ...box, objectFit: 'contain', display: 'block' }} /></a>;
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0');

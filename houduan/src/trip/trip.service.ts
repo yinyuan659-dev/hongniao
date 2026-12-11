@@ -8,6 +8,7 @@ import { GroupService } from '../im/group.service';
 import { assertKyc } from '../common/kyc-gate';
 import { assertText, checkText } from '../common/badwords';
 import { TRIP_AI_PROMPT, tripAiInput } from './trip.prompt';
+import { cleanTripPay, payTipOf, TripPayMode, tripPayPlan, tripPayText } from '../pay/trippay.rules';
 
 /**
  * 领队旅行（第 2 步，样稿 design/13-travel.html，用户 2026-11-28 过关）。
@@ -27,6 +28,8 @@ import { TRIP_AI_PROMPT, tripAiInput } from './trip.prompt';
 export interface TripFields {
   title: string; videoUrl: string; coverUrl: string; startDate: string; days: number;
   gatherPlace: string; price: number; itinerary: string; feeNote: string;
+  /** 怎么收钱（支付第 2 步）：none 不在这里收 | deposit 只收定金 | split 定金 + 尾款 | full 一次付全款；金额是每个人的，元 */
+  payMode: TripPayMode; deposit: number; balance: number;
 }
 /** 上架以后按日期算出来的：open 招募中 | departed 已出发 | ended 已结束 */
 export type TripPhase = 'open' | 'departed' | 'ended';
@@ -66,12 +69,17 @@ function groupNameOf(t: { title: string; startDate: string }): string {
 const text = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 const int = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Math.floor(Number(v)) : NaN);
 
+type PayPart = { payMode: string; deposit: number; balance: number };
+/** 「怎么收钱」那三样有没有变 */
+const payChanged = (a: PayPart, b: PayPart) => a.payMode !== b.payMode || a.deposit !== b.deposit || a.balance !== b.balance;
+
 /** 检查领队填的内容；不对就报错，对了返回整理好的 */
 export function cleanFields(dto: any, opts: { day?: string } = {}): TripFields {
   const f: TripFields = {
     title: text(dto?.title, 60), videoUrl: text(dto?.videoUrl, 255), coverUrl: text(dto?.coverUrl, 255),
     startDate: text(dto?.startDate, 10), days: int(dto?.days), gatherPlace: text(dto?.gatherPlace, 40),
     price: int(dto?.price), itinerary: text(dto?.itinerary, 2000), feeNote: text(dto?.feeNote, 1000),
+    ...cleanTripPay(dto),
   };
   if (f.title.length < 4) throw new BadRequestException('标题至少 4 个字');
   if (!/^\/res\/.+/.test(f.videoUrl)) throw new BadRequestException('请先上传带队视频');
@@ -209,7 +217,21 @@ export class TripService {
       /** 几人已约单 */
       orders,
       phase: phaseOf(t),
+      /** 怎么收钱：mode = none 不在这里收 | deposit | split | full；text 是「定金 ¥500 + 尾款 ¥3,480」这样的一句话（none 时是空的） */
+      pay: { mode: t.payMode, deposit: t.deposit, balance: t.balance, text: tripPayText(t) },
     };
+  }
+
+  /** 这条线路上有没有人付过钱（说付了在等确认、领队说没收到、平台处理中、已确认都算；取消了、平台认定没付的不算） */
+  private async hasLivePay(tripId: bigint): Promise<boolean> {
+    return (await this.prisma.payOrder.count({ where: { bizId: tripId, payee: 'leader_qr', status: { in: ['claimed', 'denied', 'dispute', 'paid'] } } })) > 0;
+  }
+
+  /** 线路要在这里收钱：领队得有一张平台审过的收款码 */
+  private async assertPayee(userId: bigint, f: TripFields) {
+    if (f.payMode === 'none') return;
+    const p = await this.prisma.userPayee.findUnique({ where: { userId }, select: { wxCode: true, aliCode: true } });
+    if (!p?.wxCode && !p?.aliCode) throw new BadRequestException({ message: '要在线路上收钱，先到「我的 → 收款方式」传收款码，等平台审核通过', reason: 'need_payee' });
   }
 
   /** 一位领队正在招募的线路（早出发的在前） */
@@ -302,7 +324,30 @@ export class TripService {
       btn,
       /** 我在群里（或者我是领队）才给：点了直接进群 */
       group: t.groupId && conv && (owner || member?.status === 0) ? { id: t.groupId, conversationId: conv.id, name: groupNameOf(t) } : null,
+      payTip: await this.payTip(t, userId, owner, member?.status === 0),
     };
+  }
+
+  /**
+   * 群聊页顶上线路卡的那行小字（样稿 design/17-trip-pay.html 第 3 组）：有要管的钱才有，没有是 null。
+   *   kind = pay      给约了单、在群里的人：轮到哪一笔、到哪一步了（「定金还没付」「定金等领队确认」…），link 是那一笔的付款页。
+   *                   **iPhone 的 App 里不显示这一种**（那里不出付款入口，客户端自己判断）。
+   *   kind = collect  给领队：「2 笔等你确认」，link 是这条线路「约单的人」。
+   * link 是网页里的路径，App 里用内嵌网页打开。
+   */
+  private async payTip(t: TripRow, userId: bigint, owner: boolean, joined: boolean): Promise<{ kind: 'pay' | 'collect'; text: string; link: string } | null> {
+    if (owner) {
+      const n = await this.prisma.payOrder.count({ where: { bizId: t.id, payee: 'leader_qr', payeeUserId: userId, status: 'claimed' } });
+      return n > 0 ? { kind: 'collect', text: `${n} 笔等你确认`, link: `/leader/trip/${t.id}/orders` } : null;
+    }
+    const plan = tripPayPlan(t);
+    if (!joined || !plan.length || t.status !== 1) return null;
+    // 每一笔最新的、没关掉的那张单（新的在前）
+    const orders = await this.prisma.payOrder.findMany({
+      where: { userId, bizId: t.id, payee: 'leader_qr', status: { not: 'closed' } }, orderBy: { id: 'desc' }, select: { biz: true, status: true },
+    });
+    const tip = payTipOf(plan, (biz) => orders.find((o) => o.biz === biz)?.status ?? null);
+    return tip ? { kind: 'pay', text: tip.text, link: `/trip/${t.id}/pay/${tip.biz}` } : null;
   }
 
   /** 约单 = 进这条线路的群。要做过真人认证；记一笔约单记录 */
@@ -381,6 +426,7 @@ export class TripService {
   async create(userId: bigint, dto: any) {
     await this.assertLeader(userId);
     const f = cleanFields(dto);
+    await this.assertPayee(userId, f);
     const quota = cleanQuota(dto?.quota);
     const t = await this.prisma.trip.create({ data: { leaderId: userId, ...f, quota } });
     this.logger.log(`线路提交审核: trip=${t.id} leader=${userId}`);
@@ -394,7 +440,11 @@ export class TripService {
    */
   async update(userId: bigint, tripId: bigint, dto: any) {
     const t = await this.ownTrip(userId, tripId);
-    const f = cleanFields(dto);
+    // 没带「怎么收钱」的（老版本的页面）：保持原来的，不要悄悄改成「不在这里收」
+    const f = cleanFields(dto?.payMode === undefined ? { ...dto, payMode: t.payMode, deposit: t.deposit, balance: t.balance } : dto);
+    await this.assertPayee(userId, f);
+    // 已经有人付过钱（哪怕还在等确认）：不能再改收法和金额，免得先付的和后付的不一样
+    if (payChanged(f, t) && (await this.hasLivePay(tripId))) throw new BadRequestException('已经有人在这条线路上付过钱了，不能再改「怎么收钱」和金额；要改只能下架重新发布');
     if (t.status === 0 || t.status === 2) {
       await this.prisma.trip.update({ where: { id: tripId }, data: { ...f, ...(dto?.quota !== undefined ? { quota: cleanQuota(dto.quota) } : {}), status: 0, rejectReason: '', submittedAt: new Date() } });
       return { id: tripId, status: 0, pending: false };
@@ -592,6 +642,7 @@ export class TripService {
     const t = await this.mustTrip(tripId);
     const why = text(reason, 200);
     if (!pass && !why) throw new BadRequestException('不通过要写原因');
+    let payKept = false;
     if (t.status === 0) {
       if (!pass) {
         await this.prisma.trip.update({ where: { id: tripId }, data: { status: 2, rejectReason: why, reviewedAt: new Date() } });
@@ -614,6 +665,13 @@ export class TripService {
       } else {
         const f = cleanFields(t.pending, { day: '0000-00-00' });
         if (phaseOf(t) !== 'open' || f.startDate <= today()) throw new BadRequestException('线路已经出发、或者新的出发日期已经过了，不能通过');
+        // 领队提交修改时还没人付钱、等审核的这段时间有人付了：别的内容照换，「怎么收钱」和金额保持原来的（先付的和后付的要一样）
+        if (payChanged(f, t) && (await this.hasLivePay(tripId))) {
+          f.payMode = t.payMode as TripPayMode;
+          f.deposit = t.deposit;
+          f.balance = t.balance;
+          payKept = true;
+        }
         const next = await this.prisma.trip.update({ where: { id: tripId }, data: { ...f, pending: Prisma.DbNull, pendingAt: null, rejectReason: '', reviewedAt: new Date() } });
         if (next.groupId) {
           const endAt = endAtOf(next);
@@ -627,8 +685,9 @@ export class TripService {
       throw new BadRequestException('这条线路现在没有要审的内容');
     }
     await this.pushTo([t.leaderId], 'review', { tripId: tripId.toString(), pass });
-    this.logger.log(`线路审核: trip=${tripId} ${pass ? '通过' : '不通过'}`);
-    return { ok: true, pass };
+    this.logger.log(`线路审核: trip=${tripId} ${pass ? '通过' : '不通过'}${payKept ? '（已有人付钱，怎么收钱没换）' : ''}`);
+    /** payKept = 这次修改里「怎么收钱」没有换上去（等审核时已经有人付过钱了） */
+    return { ok: true, pass, payKept };
   }
 
   /** 审领队改的一句话介绍 */
@@ -659,6 +718,12 @@ export class TripService {
       await this.groups.adminDeleteTest(t.groupId).catch((e) => this.logger.warn(`删线路群出错 ${t.groupId}: ${e}`));
     }
     await this.prisma.tripOrder.deleteMany({ where: { tripId } });
+    // 这条自测线路上的旅行款订单（用户扫领队收款码付的那种，钱没经过平台）一起删；充值订单的 bizId 是 0、payee 是 platform，碰不到
+    const payWhere = { bizId: tripId, payee: 'leader_qr', biz: { in: ['trip_deposit', 'trip_balance', 'trip_full'] } };
+    const dead = await this.prisma.payOrder.findMany({ where: payWhere, select: { id: true } });
+    // 这些订单留在消息页「提醒」里的那几条也删掉（kind = pay 的提醒，ref_id 是订单的编号）
+    if (dead.length) await this.prisma.notification.deleteMany({ where: { kind: 'pay', refId: { in: dead.map((d) => d.id) } } });
+    await this.prisma.payOrder.deleteMany({ where: payWhere });
     await this.prisma.trip.delete({ where: { id: tripId } });
     await this.push('rank');
     return { ok: true };
