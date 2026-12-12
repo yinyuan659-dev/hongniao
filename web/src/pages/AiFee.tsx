@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { AiWalletView, Ic, Nav, PayOptions, useBack, useToast } from '../hn';
 import { copyText, openInBrowser, payEnv, payTopup } from '../pay';
+import { useIap } from '../iap';
 
 /**
  * 牵豆（2026-11-27 之前叫「AI 余额」，1 元 = 1 牵豆）：余额、AI 的付费方式（用牵豆 / 自己的 Key）、明细、充值、填 Key。
@@ -243,8 +244,10 @@ const AMOUNTS = [1, 5, 10, 30, 50, 100];
  *   普通浏览器：点「支付宝支付」→ 整页跳到支付宝 → 付完跳回 /#/pay/result。
  *   微信里：微信打不开支付宝 → 点了去「换到浏览器里付」那一页（/pay/go，带一张充值凭条）。
  *   安卓 App：App 没接支付宝的 App 支付 → 让 App 用系统浏览器打开 /pay/go；老版本 App 没有这个动作，就让用户复制链接。
- *   iPhone App：**和没接收款以前一模一样，不出现任何付款入口**（App 里买虚拟商品只能苹果内购，也不能引导去别处付）。别在这一种里加任何东西。
- * 到没到账只认服务器收到的支付宝通知，这一页只是回来以后刷新余额。
+ *   iPhone App（老版本）：**和没接收款以前一模一样，不出现任何付款入口**（App 里买虚拟商品只能苹果内购，也不能引导去别处付）。别在这一种里加任何东西。
+ *   iPhone App（新版本，声明了自己会内购，2026-12-11）：服务器上内购开着、苹果那边问到了商品时，出「充值 ¥x」+ 一行「通过 App Store 购买」，
+ *     档位和价格以苹果给的为准；点了交给原生去买（iap.ts）。这三样少一样，就还是上面老版本的样子。支付宝、浏览器这些字在 iPhone App 里永远不出现。
+ * 到没到账只认服务器收到的支付宝通知（内购是原生把苹果的凭证交给服务器），这一页只是回来以后刷新余额。
  * 充值买来的牵豆只能花，不能提现、不能转给别人、不过期——页面最底下写着，别删。
  */
 export function AiTopupPage() {
@@ -260,6 +263,15 @@ export function AiTopupPage() {
   const [toast, showToast] = useToast();
   const env = payEnv();
   const can = !!w?.canTopup && env !== 'ios_app';
+  // iPhone App 里的苹果内购（iap.ts）：只有新版 App 声明自己会内购、服务器开着、苹果那边问到了商品，iap 才不是 null。
+  // 是 null 的时候（老版本 App 一定是 null）这一页必须和以前一模一样——下面所有内购的东西都只在 item 有值时出现。
+  const iap = useIap((r) => {
+    void reload();
+    showToast(r.balance ? `牵豆到账了，现在有 ${r.balance} 牵豆` : '牵豆到账了');
+  });
+  const [pid, setPid] = useState('');
+  const [buying, setBuying] = useState(false);
+  const item = iap ? iap.items.find((i) => i.id === pid) ?? iap.items[0] : null;
   const amounts = w?.topupAmounts?.length ? w.topupAmounts : AMOUNTS;
   const videoPerMin = Number(w?.videoPerMin ?? 0);
   const micro = w?.balanceMicro;
@@ -326,11 +338,26 @@ export function AiTopupPage() {
     setBusy(false);
   };
 
+  /** iPhone App 里买一档：告诉原生买哪个，等它把结果报回来（购买、交凭证、入账都是原生和服务器之间的事，这里只等结果、刷新余额） */
+  const buyIap = async () => {
+    if (!iap || !item || buying) return;
+    setBuying(true);
+    const r = await iap.buy(item.id);
+    setBuying(false);
+    void reload();
+    if (r.state === 'credited') showToast(r.balance ? `到账 ${r.beans ?? item.beans} 牵豆，现在有 ${r.balance} 牵豆` : `到账 ${r.beans ?? item.beans} 牵豆`);
+    else if (r.state === 'dup') showToast('这笔购买已经到过账了');
+    else if (r.state === 'pending') showToast('这笔购买还在等批准，批准以后牵豆自动到账');
+    else if (r.state === 'off') showToast(r.message || '现在还不能购买。这笔购买不会丢，开放以后牵豆自动到账');
+    else if (r.state === 'rejected' || r.state === 'failed') showToast(r.message || '没有买成，请稍后再试');
+    // cancelled（用户自己取消）、busy（上一笔还没完）：不用说什么
+  };
+
   return (
     <div className="hn-page">
       <Nav title="充值牵豆" onBack={back} />
       <div className="hn-scroll" style={{ paddingBottom: 30 }}>
-        {!can && <div className="hn-banner"><Ic n="info" s={15} style={{ marginTop: 2 }} /><span>收款还在开通，现在不能自己充值。测试期间的牵豆由平台发放。</span></div>}
+        {!can && !item && <div className="hn-banner"><Ic n="info" s={15} style={{ marginTop: 2 }} /><span>收款还在开通，现在不能自己充值。测试期间的牵豆由平台发放。</span></div>}
         <div className="hn-row" style={{ padding: '14px 22px 0' }}>
           <span className="hn-t2">我的牵豆</span><b className="hn-num" style={{ fontSize: 16 }}>{w?.balance ?? '--'}</b>
           <span className="hn-t3" style={{ marginLeft: 'auto' }}>1 牵豆 = 1 元</span>
@@ -339,9 +366,14 @@ export function AiTopupPage() {
         <div className="hn-ttl" style={{ marginTop: 14 }}>充多少</div>
         <div className="hn-pad" style={{ marginTop: 8 }}>
           <div className="hn-tiles">
-            {amounts.map((a) => (
-              <div key={a} className={`hn-tile${amount === a ? ' on' : ''}`} onClick={() => setAmount(a)}>{a}<small>{a} 元</small></div>
-            ))}
+            {item
+              // 内购：有哪几档、各卖多少钱以苹果给的为准（价格带货币符号，原样显示）
+              ? iap!.items.map((i) => (
+                <div key={i.id} className={`hn-tile${item.id === i.id ? ' on' : ''}`} onClick={() => setPid(i.id)}>{i.beans}<small>{i.price}</small></div>
+              ))
+              : amounts.map((a) => (
+                <div key={a} className={`hn-tile${amount === a ? ' on' : ''}`} onClick={() => setAmount(a)}>{a}<small>{a} 元</small></div>
+              ))}
           </div>
         </div>
         <div className="hn-pad" style={{ marginTop: 12 }}>
@@ -370,15 +402,19 @@ export function AiTopupPage() {
           </div>
         )}
         <div className="hn-pad" style={{ marginTop: 18 }}>
-          {!can
-            ? <button className="hn-btn" disabled>支付 ¥{amount.toFixed(2)}</button>
-            : <button className="hn-btn" disabled={busy} onClick={pay}>{busy ? '请稍等…' : env === 'browser' ? `支付宝支付 ¥${amount.toFixed(2)}` : `去浏览器充值 ¥${amount.toFixed(2)}`}</button>}
+          {/* 内购的按钮不写「苹果支付」（那是另一样东西 Apple Pay 的名字）：写「充值 + 苹果给的价格」，下面一行小字说明是通过 App Store 买的（用户 2026-12-11 定的） */}
+          {item
+            ? <button className="hn-btn" data-iap="buy" disabled={buying} onClick={buyIap}>{buying ? '请稍等…' : `充值 ${item.price}`}</button>
+            : !can
+              ? <button className="hn-btn" disabled>支付 ¥{amount.toFixed(2)}</button>
+              : <button className="hn-btn" disabled={busy} onClick={pay}>{busy ? '请稍等…' : env === 'browser' ? `支付宝支付 ¥${amount.toFixed(2)}` : `去浏览器充值 ¥${amount.toFixed(2)}`}</button>}
         </div>
+        {item && <div className="hn-t3" data-iap="note" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>通过 App Store 购买</div>}
         {can && env === 'android_app' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>会打开手机浏览器，用支付宝付款；付完回到这里，牵豆自动到账</div>}
         {can && env === 'wechat' && <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>微信里打不开支付宝，下一步教你换到手机浏览器里付款</div>}
         {/* 「充值后不退款」（用户 2026-12-09 23:24 让写的；协议第五条第 7 款也写了）只在真的能付款时出现：
-            收款没开、iPhone 的 App 里这一页要和以前一模一样，那两种不加这句 */}
-        <div className="hn-t3" data-info="topup-note" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期{can && <><br />充值后不退款，请按需充值</>}</div>
+            收款没开、老版本 iPhone App 里这一页要和以前一模一样，那两种不加这句；iPhone App 里能内购时（item 有值）也算能付款，加 */}
+        <div className="hn-t3" data-info="topup-note" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期{(can || item) && <><br />充值后不退款，请按需充值</>}</div>
       </div>
 
       {link && (

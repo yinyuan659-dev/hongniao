@@ -7,7 +7,8 @@ import { api } from './api';
  *   browser      普通浏览器（电脑、手机都算，包括 iPhone 的 Safari）：直接跳支付宝付。
  *   wechat       微信里：微信打不开支付宝，提示换到浏览器里付。
  *   android_app  安卓 App 的内嵌网页：App 没接支付宝的 App 支付，跳到系统浏览器里付。
- *   ios_app      iPhone App 的内嵌网页：**不出现任何付款入口**（App 里买虚拟商品只能用苹果内购，也不能引导去别处付）。
+ *   ios_app      iPhone App 的内嵌网页：**不出现支付宝、浏览器这些付款入口**（App 里买虚拟商品只能用苹果内购，也不能引导去别处付）。
+ *                新版 App 声明自己会内购时，充值页出苹果内购（iap.ts）；老版本什么入口都没有。
  */
 export type PayEnv = 'browser' | 'wechat' | 'android_app' | 'ios_app';
 

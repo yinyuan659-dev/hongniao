@@ -27,6 +27,8 @@ import { MICRO_PER_FEN, TOPUP_AMOUNTS } from './pay.rules';
 
 /** 我们 App 在苹果那边的包名 */
 export const IAP_BUNDLE_ID = 'com.wh.hongniang';
+/** 苹果内购的单在 pay_order.channel、pay_notify.channel 里写的是这个 */
+export const IAP_CHANNEL = 'apple_iap';
 /** iPhone 上 1 元给多少牵豆（微元）：1 牵豆，和支付宝充值一样（MICRO_PER_FEN × 100） */
 export const IAP_MICRO_PER_YUAN = MICRO_PER_FEN * 100;
 /**
@@ -128,9 +130,31 @@ export function verifyAppleJws(jws: unknown, opts: { roots?: string[]; now?: Dat
   }
 }
 
+export type IapEnv = 'Production' | 'Sandbox';
+/**
+ * 不给入账的是哪一种（给程序看的；why 是给人看的话）：
+ * bundle 不是这个 App | product 不是我们的商品 | type 不是消耗型 | txn 交易号不对 | account 不是这个账号买的
+ * | refunded 已经被苹果退款 | env 环境不认识 | sandbox 沙盒的购买、这个账号没开 | quantity 数量不对
+ */
+export type IapRejectCode = 'bundle' | 'product' | 'type' | 'txn' | 'account' | 'refunded' | 'env' | 'sandbox' | 'quantity';
 export type IapVerdict =
-  | { act: 'credit'; transactionId: string; product: IapProduct; quantity: number; env: 'Production' | 'Sandbox'; purchasedAt: Date | null }
-  | { act: 'reject'; why: string };
+  | { act: 'credit'; transactionId: string; product: IapProduct; quantity: number; env: IapEnv; purchasedAt: Date | null }
+  | { act: 'reject'; why: string; code: IapRejectCode };
+
+/**
+ * 一笔苹果交易在 pay_order 里的订单号：A + P（正式）/ S（沙盒）+ 苹果的交易号。
+ * **不是随机的，是由交易号直接算出来的**——pay_order.order_no 是唯一的，同一笔交易第二次来建单会撞唯一键，建不出第二张。
+ * （支付宝的订单号是 P 开头、后面 12 位时间 + 12 位随机，和这个不会撞；不登录就能查的 /pay/result 只认 P 开头的那种，查不到苹果的单。）
+ * 正式和沙盒的交易号是两套，分开写免得万一撞号。order_no 最长 32 位，所以交易号最长认 30 位（现在苹果的是十几位）。
+ */
+export const iapOrderNo = (env: IapEnv, transactionId: string): string => `A${env === 'Sandbox' ? 'S' : 'P'}${transactionId}`;
+/** 订单号是不是苹果内购的；是的话是哪个环境 */
+export function iapEnvOfOrderNo(orderNo: unknown): IapEnv | null {
+  const m = typeof orderNo === 'string' ? /^A([PS])\d{1,30}$/.exec(orderNo) : null;
+  return m ? (m[1] === 'S' ? 'Sandbox' : 'Production') : null;
+}
+/** 内购入账在牵豆流水（ai_ledger）里的幂等键：同一笔交易只加一次。正式的是 iap:交易号，沙盒的是 iap:sandbox:交易号 */
+export const iapCreditKey = (env: IapEnv, transactionId: string): string => (env === 'Sandbox' ? `iap:sandbox:${transactionId}` : `iap:${transactionId}`);
 
 /**
  * 签名已经核对过的交易内容，能不能给这个账号入账。
@@ -138,21 +162,22 @@ export type IapVerdict =
  * （沙盒 = 不花真钱的测试购买：苹果的审核员、TestFlight 的测试用户、开发时都是它。只给后台指定的账号开，不然测试用户能白拿牵豆）。
  */
 export function checkIapTransaction(p: Record<string, unknown>, ctx: { accountToken: string; allowSandbox: boolean; bundleId?: string }): IapVerdict {
-  const no = (why: string): IapVerdict => ({ act: 'reject', why });
+  const no = (code: IapRejectCode, why: string): IapVerdict => ({ act: 'reject', why, code });
   const str = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '');
-  if (str('bundleId') !== (ctx.bundleId ?? IAP_BUNDLE_ID)) return no('不是这个 App 的购买');
+  if (str('bundleId') !== (ctx.bundleId ?? IAP_BUNDLE_ID)) return no('bundle', '不是这个 App 的购买');
   const product = iapProduct(p.productId);
-  if (!product) return no('不是我们卖的东西');
-  if (str('type') && str('type') !== 'Consumable') return no('商品的类型不对');
+  if (!product) return no('product', '不是我们卖的东西');
+  if (str('type') && str('type') !== 'Consumable') return no('type', '商品的类型不对');
   const transactionId = str('transactionId');
-  if (!/^\d{1,32}$/.test(transactionId)) return no('交易号不对');
-  if (str('appAccountToken').toLowerCase() !== ctx.accountToken.toLowerCase()) return no('这笔购买不是这个账号的');
-  if (p.revocationDate !== undefined && p.revocationDate !== null) return no('这笔购买已经被苹果退款了');
+  // 最长 30 位：订单号是 A + P/S + 交易号，order_no 那一列最长 32 位（见 iapOrderNo）
+  if (!/^\d{1,30}$/.test(transactionId)) return no('txn', '交易号不对');
+  if (str('appAccountToken').toLowerCase() !== ctx.accountToken.toLowerCase()) return no('account', '这笔购买不是这个账号的');
+  if (p.revocationDate !== undefined && p.revocationDate !== null) return no('refunded', '这笔购买已经被苹果退款了');
   const env = str('environment');
-  if (env !== 'Production' && env !== 'Sandbox') return no('购买的环境不对');
-  if (env === 'Sandbox' && !ctx.allowSandbox) return no('这是测试环境里的购买，不能入账');
+  if (env !== 'Production' && env !== 'Sandbox') return no('env', '购买的环境不对');
+  if (env === 'Sandbox' && !ctx.allowSandbox) return no('sandbox', '这是测试环境里的购买，不能入账');
   const q = p.quantity === undefined ? 1 : Number(p.quantity);
-  if (!Number.isInteger(q) || q < 1 || q > 10) return no('数量不对');
+  if (!Number.isInteger(q) || q < 1 || q > 10) return no('quantity', '数量不对');
   const at = typeof p.purchaseDate === 'number' && Number.isFinite(p.purchaseDate) ? new Date(p.purchaseDate) : null;
   return { act: 'credit', transactionId, product, quantity: q, env, purchasedAt: at };
 }

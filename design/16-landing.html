@@ -159,6 +159,35 @@
   .chips span { height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; color: var(--accent); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; }
   .hn .foot { color: rgba(255, 255, 255, .82); }
 
+  /* 领队入驻（2026-12-12）：左边一段竖屏的说明视频（/media/leader.mp4），右边是同样内容的文字版。发给领队的链接是 /welcome.html#leader。
+     视频里怎么说，这里就怎么写：推荐奖励还在开发、没有开始发放；平台不经手旅行款、现在不抽成。改这里要对着视频的稿子 design/video/leader/script.json */
+  .ld { padding: 76px 0; background: radial-gradient(50% 70% at 0% 0%, #ffe6dc 0%, transparent 70%), radial-gradient(46% 60% at 100% 100%, #ffe0e8 0%, transparent 72%), #fffaf7; }
+  .ld .kick { display: flex; justify-content: center; }
+  .ld .kick span { display: inline-flex; align-items: center; height: 28px; padding: 0 13px; border-radius: 14px; background: #fff; box-shadow: 0 2px 10px rgba(254, 44, 85, .10); font-size: 12.5px; font-weight: 600; color: var(--accent); letter-spacing: 1px; }
+  .ld h2 { font-size: 30px; font-weight: 800; text-align: center; letter-spacing: 1px; margin-top: 14px; }
+  .ld .sub { text-align: center; color: var(--ink-2); font-size: 15.5px; margin-top: 10px; }
+  .ld-in { display: grid; grid-template-columns: 300px 1fr; gap: 44px; margin-top: 40px; align-items: start; }
+  .ld-v { position: sticky; top: 84px; }
+  .ld-v video { display: block; width: 100%; aspect-ratio: 9 / 16; border-radius: 28px; background: #1b2530; object-fit: cover; box-shadow: 0 24px 50px rgba(160, 50, 80, .20), 0 0 0 6px #fff; }
+  .ld-v .cap { text-align: center; font-size: 12.5px; color: var(--ink-3); margin-top: 14px; line-height: 1.7; }
+  .ld2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ldc { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 20px 20px 18px; }
+  .ldc i { font-style: normal; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .ldc h3 { font-size: 17.5px; font-weight: 700; margin-top: 10px; }
+  .ldc p { font-size: 14.5px; color: var(--ink-2); line-height: 1.8; margin-top: 6px; }
+  .ldc p b { color: var(--ink); font-weight: 600; }
+  .ldc.warn { background: #fff9e8; border-color: #f3dc9b; }
+  .ldc.warn i { background: #f5a623; color: #fff; }
+  .ld h4 { font-size: 16px; font-weight: 800; margin-top: 26px; }
+  .ld4 { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 12px; counter-reset: ld; }
+  .ld4 li { counter-increment: ld; position: relative; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 13px 16px 13px 54px; font-size: 14.5px; line-height: 1.6; }
+  .ld4 li::before { content: counter(ld); position: absolute; left: 14px; top: 12px; width: 28px; height: 28px; border-radius: 14px; background: var(--grad); color: #fff; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .ld4 li small { display: block; font-size: 12.5px; color: var(--ink-3); }
+  .ldr { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .ldr span { min-height: 32px; padding: 5px 14px; border-radius: 16px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; display: inline-flex; align-items: center; }
+  .ld-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 26px; }
+  .ld-cta span { font-size: 14px; color: var(--ink-2); }
+
   /* 入口和下载 */
   .gets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
   .get { border: 1px solid var(--line); border-radius: 20px; padding: 26px 22px 24px; text-align: center; background: #fff; display: flex; flex-direction: column; align-items: center; }
@@ -207,6 +236,12 @@
     .aisec { padding: 52px 0 56px; }
     .aisec h2 { font-size: 25px; }
     .feats, .gets, .about, .adv, .price, .hn3 { grid-template-columns: 1fr; gap: 14px; margin-top: 28px; }
+    .ld { padding: 52px 0; }
+    .ld h2 { font-size: 24px; }
+    .ld-in { grid-template-columns: 1fr; gap: 28px; margin-top: 28px; }
+    .ld-v { position: static; width: 100%; max-width: 280px; margin: 0 auto; }
+    .ld2, .ld4 { grid-template-columns: 1fr; }
+    .ld-cta { justify-content: center; text-align: center; }
     .hn { padding: 52px 0; }
     .hn h2 { font-size: 27px; }
     .cmp { margin-top: 28px; }
@@ -238,6 +273,7 @@
       <a href="#compare">对比婚介所</a>
       <a href="#price">收费模式</a>
       <a href="#hongniang">人人都是红娘</a>
+      <a href="#leader">领队入驻</a>
       <a href="#download">下载</a>
       <a href="#contact">联系我们</a>
     </nav>
@@ -466,6 +502,63 @@
         <div><b>真人认证</b><span>刷脸核验，资料上有标识</span></div>
         <div><b>可以举报</b><span>消息、动态、活动、线路都能举报</span></div>
         <div><b>AI 内容有标识</b><span>AI 生成的内容标有「人工智能」</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ld" id="leader">
+    <div class="wrap">
+      <div class="kick"><span>写给带队的朋友</span></div>
+      <h2>领队入驻</h2>
+      <p class="sub">你把客人带进来，他们一直是你的人；平台把单身用户，带到你的线路上</p>
+      <div class="ld-in">
+        <div class="ld-v">
+          <video controls playsinline preload="none" poster="video/leader/out/leader-poster.jpg">
+            <source src="video/leader/out/leader-web.mp4" type="video/mp4">
+          </video>
+          <p class="cap">领队入驻说明 · 约 3 分钟<br>画面中的人物、线路、收款码为演示数据，旁白为合成语音</p>
+        </div>
+        <div>
+          <div class="ld2">
+            <div class="ldc">
+              <i>方向一 · 客人 → 平台</i>
+              <h3>你带来的人，一直是你的</h3>
+              <p>在领队后台生成你的分享链接和海报，发给客人。客人从这里注册就和你绑定，<b>只绑一次，以后不变</b>；他打开「旅行」，最上面一直是你和你的新线路。他在平台上相亲、聊天，和你没有任何费用往来。</p>
+            </div>
+            <div class="ldc">
+              <i>方向二 · 平台 → 你的线路</i>
+              <h3>平台给你带新客人</h3>
+              <p>所有用户都能看到领队排行榜，按最近 30 天的约单人数排。你发的线路（一段视频，加上日期、天数、集合地、价格、名额）审核通过后上架，用户点「约单」<b>直接进这条线路的群</b>。约单要先做真人认证。</p>
+            </div>
+            <div class="ldc">
+              <i>钱怎么走</i>
+              <h3>每条线路，你自己定</h3>
+              <p>只收定金、定金加尾款，或者一次付全款。用户扫你自己的收款码付，钱直接到你的账上：他点「我付了」，你点「收到了」。收款码要先通过平台审核。<b>平台不经手、不代收，现在也不抽成。</b></p>
+            </div>
+            <div class="ldc warn">
+              <i>还在开发</i>
+              <h3>谢媒和推荐奖励</h3>
+              <p>你带来的人在平台结了婚、自愿付了谢媒，平台按比例给你发推荐奖励，默认 70%，只算你直接带来的人。<b>这部分还在开发，现在还没有开始发放</b>，具体规则以上线时 App 内公布的为准。</p>
+            </div>
+          </div>
+          <h4>入驻一共四步</h4>
+          <ol class="ld4">
+            <li>注册一线牵，完成真人认证<small>真人认证一次 1 牵豆（1 元）</small></li>
+            <li>联系我们，开通领队身份<small>现在由平台人工开通</small></li>
+            <li>上传收款码，写一句介绍，发布第一条线路<small>收款码、介绍、线路都要平台审核</small></li>
+            <li>把你的海报，发给你的客人<small>从海报注册的人，和你绑定</small></li>
+          </ol>
+          <h4>三条规矩</h4>
+          <div class="ldr">
+            <span>线路要真实，行程和安全由领队负责</span>
+            <span>不承诺保证脱单</span>
+            <span>不向用户收介绍费，也不催谢媒</span>
+          </div>
+          <div class="ld-cta">
+            <a class="btn" href="#contact">联系我们，开通领队</a>
+            <span>微信 mathlove2 · 电话 189 8209 1175</span>
+          </div>
+        </div>
       </div>
     </div>
   </section>

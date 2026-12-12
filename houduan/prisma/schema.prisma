@@ -242,8 +242,9 @@ model KycRecord {
   @@map("kyc_record")
 }
 
-/// 专属邀请页访问记录：页面加载/点下载时记一条（IP + 平台），
-/// 新设备注册时用「同 IP + 同平台 + 48h 内最近一条未消费」做安装归因（无需剪贴板）
+/// 专属邀请页访问记录：页面加载/点下载时记一条（IP + 平台）。
+/// Only feeds the "opened in the last 30 days" number. Until 2026-12-12 registration also used it to guess the inviter
+/// ("same IP + same platform + latest unclaimed row within 48h"); that was removed, so claimed_by is no longer written.
 model InviteClick {
   id        BigInt    @id @default(autoincrement())
   inviterId BigInt    @map("inviter_id")
@@ -251,7 +252,7 @@ model InviteClick {
   /// ios / android / other（按访问页面的 UA 判断）
   platform  String    @db.VarChar(10)
   ua        String    @default("") @db.VarChar(300)
-  /// 归因到的新用户 id（消费后不再参与匹配）
+  /// 归因到的新用户 id。Legacy: only rows claimed before 2026-12-12 have it; nothing sets it any more
   claimedBy BigInt?   @map("claimed_by")
   createdAt DateTime  @default(now()) @map("created_at")
 
@@ -1052,7 +1053,8 @@ model OpLog {
 /// 金额都是「分」的整数。入账只认支付通道发给服务器的通知（或者服务器主动查单），不认页面跳回来带的参数。
 model PayOrder {
   id          BigInt    @id @default(autoincrement())
-  /// 订单号（给支付通道的 out_trade_no）：P + 北京时间 yyMMddHHmmss + 12 位随机
+  /// 订单号（给支付通道的 out_trade_no）：P + 北京时间 yyMMddHHmmss + 12 位随机。
+  /// 苹果内购的单不是随机的：A + P（正式）/ S（沙盒）+ 苹果的交易号——同一笔交易建不出第二张（src/pay/iap.rules.ts 的 iapOrderNo）
   orderNo     String    @unique @map("order_no") @db.VarChar(32)
   /// 付款人
   userId      BigInt    @map("user_id")
@@ -1066,7 +1068,8 @@ model PayOrder {
   payeeUserId BigInt?   @map("payee_user_id")
   /// 确认方式：auto 支付通道的通知 / 查单 | manual 人点的（领队点「收到了」）
   confirmMode String    @default("auto") @map("confirm_mode") @db.VarChar(8)
-  /// 通道：alipay_pc 支付宝电脑网站支付 | alipay_wap 支付宝手机网站支付；以后微信、苹果内购、收款码
+  /// 通道：alipay_pc 支付宝电脑网站支付 | alipay_wap 支付宝手机网站支付 | qr_wx / qr_ali 领队的收款码
+  /// | apple_iap 苹果内购（iPhone App 里充牵豆；一建出来就是 paid，trade_no 是苹果的交易号）；以后微信
   channel     String    @db.VarChar(16)
   /// 应付金额（分）
   amount      Int
@@ -1082,7 +1085,7 @@ model PayOrder {
   buyerId     String    @default("") @map("buyer_id") @db.VarChar(64)
   /// 付款时间（通道给的）
   paidAt      DateTime? @map("paid_at")
-  /// 是怎么确认付了款的：notify 通道的通知 | query 服务器主动查单 | admin:管理员编号 | leader:用户 id
+  /// 是怎么确认付了款的：notify 通道的通知 | query 服务器主动查单 | admin:管理员编号 | leader:用户 id | apple 验过苹果签名的交易凭证
   confirmedBy String    @default("") @map("confirmed_by") @db.VarChar(32)
   confirmedAt DateTime? @map("confirmed_at")
   /// 过了这个时间还没付就关（下单后 15 分钟）
@@ -1096,7 +1099,7 @@ model PayOrder {
   title       String    @db.VarChar(60)
   /// 下单时的来源地址
   ip          String    @default("") @db.VarChar(64)
-  /// 从哪下的单：web 浏览器 | android 安卓 App 跳到浏览器
+  /// 从哪下的单：web 浏览器 | android 安卓 App 跳到浏览器 | ios_app iPhone App（苹果内购）
   client      String    @default("") @db.VarChar(16)
   /// 下单时的客户端特征（User-Agent）
   ua          String    @default("") @db.VarChar(300)
@@ -1173,7 +1176,8 @@ model PayRefund {
 /// 支付通道发来的每一条通知都留底（验签过没过、怎么处理的），对账和有纠纷时查。只追加。
 model PayNotify {
   id          BigInt   @id @default(autoincrement())
-  /// 通道：alipay
+  /// 通道：alipay | apple_iap（不是苹果发来的通知，是 App 交上来的每一张内购凭证：trade_status 那一列写 Production / Sandbox，
+  /// body 是 { userId, payload 凭证里的内容 }，没验过签的是 { userId, jws 凭证原文 }）
   channel     String   @db.VarChar(16)
   /// 通知里的订单号（没有就是空）
   orderNo     String   @default("") @map("order_no") @db.VarChar(64)

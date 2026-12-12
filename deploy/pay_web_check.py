@@ -30,6 +30,9 @@ UA_PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, 
 UA_WECHAT = UA_PHONE + ' MicroMessenger/8.0.50.2701(0x28003253) NetType/WIFI Language/zh_CN'
 LOGIN = "localStorage.setItem('pw_token', 'fake-token-for-local-check'); sessionStorage.setItem('hn_embed', '1');"
 IOS_APP = LOGIN + "window.__hnBridge = true; window.webkit = { messageHandlers: { peiwan: { postMessage(m) { (window.__posted = window.__posted || []).push(m); } } } };"
+# 新版 iPhone App：声明自己会内购（约定见 ios/对接约定-内购与推送.md）。原生回给网页的事件由脚本冒充原生来发
+IOS_APP_IAP = IOS_APP + "window.__hnIap = 1;"
+IAP_IDS = ['com.wh.hongniang.beans.%d' % y for y in (1, 5, 10, 30, 50, 100)]
 ANDROID_NEW = LOGIN + "window.__opened = []; window.PeiwanNative = { hn() {}, openBrowser(u) { window.__opened.push(u); } };"
 ANDROID_OLD = LOGIN + "window.PeiwanNative = { hn() {} };"
 
@@ -56,6 +59,9 @@ class Fake:
         self.posts = []
         # 下单以后给页面的付款地址；None = 假的支付宝收银台
         self.pay_url = None
+        # 服务器上内购的开关；页面来取了几次内购的配置
+        self.iap_on = False
+        self.iap_gets = 0
 
     def wallet(self):
         return {'balance': self.balance, 'balanceMicro': int(round(float(self.balance) * 1000000)), 'payMode': 'platform', 'key': None, 'autoFallback': False,
@@ -96,6 +102,10 @@ class Fake:
         start = {'orderNo': ORDER, 'url': self.pay_url or (SITE + '/__alipay?no=' + ORDER), 'amount': '1.00', 'expireAt': '2026-12-09T11:15:00.000Z'}
         if api == '/ai-wallet':
             return send(self.wallet())
+        if api == '/pay/iap/config':
+            self.iap_gets += 1
+            return send({'on': self.iap_on, 'bundleId': 'com.wh.hongniang', 'accountToken': 'b2360db8-41f3-417a-a4c2-9eeb91c3c5f4', 'sandbox': False,
+                         'products': [{'id': i, 'yuan': int(i.rsplit('.', 1)[1]), 'beans': i.rsplit('.', 1)[1]} for i in IAP_IDS]})
         if api == '/user/me':
             return send({'id': '1001', 'shortId': '997353', 'nickname': '测试号', 'avatar': '', 'gender': 2, 'age': 28, 'cityCode': '', 'cityName': '成都', 'signature': '', 'isGuide': False})
         if api == '/pay/topup' or api == '/pay/ticket/topup':
@@ -209,7 +219,118 @@ def main():
             P.locator('.hn-tile', has_text='30').click()
             P.wait_for_timeout(600)
             ok(f.posts == [] and '支付宝' not in P.inner_text('body'), '点按钮、换档位：没有发出任何请求，也没有冒出付款的东西', f.posts)
+            ok(f.iap_gets == 0 and (P.evaluate('window.__posted || []') == []), '老版本 App（没声明会内购）：不去取内购的配置，也不给原生发任何消息', [f.iap_gets, P.evaluate('window.__posted || []')])
             shot(P, 'pay-1-ios-app.png')
+            c.close()
+
+            def same_as_before(P, label):
+                """这一页的截图和第 1 种（充值没开）是不是一样（容许渲染噪点）"""
+                P.wait_for_timeout(SETTLE_MS)
+                now = P.screenshot()
+                same, where = now == before, ''
+                if not same:
+                    from PIL import Image, ImageChops
+                    a, z = Image.open(io.BytesIO(before)).convert('RGB'), Image.open(io.BytesIO(now)).convert('RGB')
+                    if a.size != z.size:
+                        where = '大小不同 %s / %s' % (a.size, z.size)
+                    else:
+                        d = ImageChops.difference(a, z)
+                        worst = max(hi for _, hi in d.getextrema())
+                        same = worst <= NOISE
+                        where = '差异范围 %s，每个颜色通道最多差 %d / 255' % (d.getbbox(), worst)
+                return ok(same, label, where)
+
+            native = lambda P: [m for m in P.evaluate('window.__posted || []') if isinstance(m, dict) and m.get('type') == 'iap']
+            emit = lambda P, e: P.evaluate('e => window.__hnIapEvent && window.__hnIapEvent(e)', e)
+
+            print('【2b iPhone 新版 App（声明自己会内购），服务器上内购的开关关着】')
+            f = Fake(can_topup=True)
+            c, P = open_ctx(b, errors, 'iOS 内购·没开', f, init=IOS_APP_IAP)
+            body = topup(P)
+            P.wait_for_timeout(800)
+            body = P.inner_text('body')
+            btn = P.locator('button.hn-btn')
+            ok(f.iap_gets == 1 and native(P) == [], '取了一次内购的配置（服务器说没开）；没有去问原生要商品', [f.iap_gets, native(P)])
+            ok('收款还在开通' in body and btn.inner_text() == '支付 ¥1.00' and btn.is_disabled() and 'App Store' not in body and '不退款' not in body, '这一页还是老样子：「收款还在开通」、灰的「支付 ¥1.00」，没有「App Store」', body[:120])
+            same_as_before(P, '截图和第 1 种一样')
+            c.close()
+
+            print('【2c iPhone 新版 App，服务器开着，但苹果那边一个商品都没问到（商品还没建好 / 还没过审）】')
+            f = Fake(can_topup=True)
+            f.iap_on = True
+            c, P = open_ctx(b, errors, 'iOS 内购·没商品', f, init=IOS_APP_IAP)
+            topup(P)
+            P.wait_for_function("(window.__posted || []).some(m => m && m.type === 'iap')", timeout=8000)
+            ok(native(P) == [{'type': 'iap', 'action': 'products', 'ids': IAP_IDS}], '问了原生一次：这六个商品在苹果那边的标价', native(P))
+            body = P.inner_text('body')
+            ok('收款还在开通' in body and 'App Store' not in body, '原生还没回话时：这一页是老样子')
+            emit(P, {'kind': 'products', 'products': []})
+            P.wait_for_timeout(500)
+            body = P.inner_text('body')
+            ok('收款还在开通' in body and 'App Store' not in body and P.locator('button.hn-btn').is_disabled(), '原生说一个都没问到：还是老样子，按钮还是灰的')
+            same_as_before(P, '截图和第 1 种一样')
+            c.close()
+
+            print('【2d iPhone 新版 App，服务器开着，苹果那边问到了五样（100 元那一档没有）】')
+            f = Fake(can_topup=True)
+            f.iap_on = True
+            c, P = open_ctx(b, errors, 'iOS 内购', f, init=IOS_APP_IAP)
+            topup(P)
+            P.wait_for_function("(window.__posted || []).some(m => m && m.type === 'iap')", timeout=8000)
+            # 故意乱序、带一个服务器不认的商品、一个没有价格的：页面只出「服务器认、苹果也有、有价格」的，顺序按服务器的
+            emit(P, {'kind': 'products', 'products': [
+                {'id': 'com.wh.hongniang.beans.30', 'displayPrice': '¥30.00'}, {'id': 'com.wh.hongniang.beans.1', 'displayPrice': '¥1.00'},
+                {'id': 'com.wh.hongniang.vip.month', 'displayPrice': '¥68.00'}, {'id': 'com.wh.hongniang.beans.100', 'displayPrice': ''},
+                {'id': 'com.wh.hongniang.beans.50', 'displayPrice': '¥50.00'}, {'id': 'com.wh.hongniang.beans.5', 'displayPrice': '¥5.00'},
+                {'id': 'com.wh.hongniang.beans.10', 'displayPrice': '¥10.00'}]})
+            P.wait_for_selector('[data-iap=buy]', timeout=8000)
+            body = P.inner_text('body')
+            btn = P.locator('button.hn-btn')
+            tiles = [t.replace('\n', ' ') for t in P.locator('.hn-tile').all_inner_texts()]
+            ok(tiles == ['1 ¥1.00', '5 ¥5.00', '10 ¥10.00', '30 ¥30.00', '50 ¥50.00'], '出了五档，从小到大，价格是苹果给的；没问到的 100、服务器不认的那个都没有', tiles)
+            ok(btn.inner_text() == '充值 ¥1.00' and btn.is_enabled() and P.inner_text('[data-iap=note]') == '通过 App Store 购买', '按钮是「充值 ¥1.00」、能点，下面一行「通过 App Store 购买」', btn.inner_text())
+            ok('收款还在开通' not in body and '支付宝' not in body and '浏览器' not in body and '苹果支付' not in body and 'Apple Pay' not in body, '没有「收款还在开通」，也没有「支付宝」「浏览器」「苹果支付」「Apple Pay」这些字')
+            ok('充值后不退款，请按需充值' in P.inner_text('[data-info=topup-note]') and '不能提现、不能转给别人，不会过期' in body, '最底下有「充值后不退款，请按需充值」和「不能提现…」')
+            ok(no_overflow(P) == [], '360 宽没有横向溢出', no_overflow(P))
+            P.locator('.hn-tile', has_text='30').click()
+            ok(btn.inner_text() == '充值 ¥30.00', '选 30：按钮变成「充值 ¥30.00」', btn.inner_text())
+            shot(P, 'pay-11-ios-iap.png')
+            btn.click()
+            P.wait_for_function("document.querySelector('button.hn-btn').innerText.includes('请稍等')", timeout=8000)
+            buys = [m for m in native(P) if m.get('action') == 'buy']
+            ok(buys == [{'type': 'iap', 'action': 'buy', 'productId': 'com.wh.hongniang.beans.30'}] and btn.is_disabled(), '点了：只告诉原生「买 30 的那个」，按钮变灰「请稍等…」', buys)
+            ok(f.posts == [], '网页自己不向服务器发任何会改东西的请求（凭证由原生交）', f.posts)
+            # 买的过程中系统的付款面板盖在上面，页面会收到「又显示出来了」的事件：按钮不能因此恢复（不然能点第二次）
+            P.evaluate("window.dispatchEvent(new Event('pageshow'))")
+            P.wait_for_timeout(400)
+            ok(btn.is_disabled() and len([m for m in native(P) if m.get('action') == 'buy']) == 1, '等结果的时候页面收到「又显示出来了」：按钮还是灰的，没有发第二次购买')
+            f.balance = '33.20'
+            emit(P, {'kind': 'buy', 'productId': 'com.wh.hongniang.beans.30', 'state': 'credited', 'beans': '30', 'balance': '33.20'})
+            P.wait_for_selector('text=到账 30 牵豆，现在有 33.20 牵豆', timeout=8000)
+            P.wait_for_function("!document.querySelector('button.hn-btn').disabled", timeout=8000)
+            ok(P.locator('.hn-num', has_text='33.20').count() >= 1 and btn.inner_text() == '充值 ¥30.00', '原生报「到账了」：提示到账 30 牵豆，余额刷新成 33.20，按钮恢复')
+            shot(P, 'pay-12-ios-iap-done.png')
+
+            btn.click()
+            P.wait_for_function("document.querySelector('button.hn-btn').disabled", timeout=8000)
+            emit(P, {'kind': 'buy', 'productId': 'com.wh.hongniang.beans.30', 'state': 'cancelled'})
+            P.wait_for_function("!document.querySelector('button.hn-btn').disabled", timeout=8000)
+            ok(True, '用户在苹果的付款面板上点了取消：按钮恢复，不弹提示')
+            btn.click()
+            P.wait_for_function("document.querySelector('button.hn-btn').disabled", timeout=8000)
+            emit(P, {'kind': 'buy', 'productId': 'com.wh.hongniang.beans.30', 'state': 'rejected', 'message': '这是测试环境里的购买，不能入账'})
+            P.wait_for_selector('text=这是测试环境里的购买，不能入账', timeout=8000)
+            ok(btn.is_enabled(), '服务器不给入账：把原因说出来，按钮恢复')
+            btn.click()
+            P.wait_for_function("document.querySelector('button.hn-btn').disabled", timeout=8000)
+            emit(P, {'kind': 'buy', 'productId': 'com.wh.hongniang.beans.30', 'state': 'pending'})
+            P.wait_for_selector('text=还在等批准', timeout=8000)
+            ok(btn.is_enabled(), '要等批准的（比如家长批准）：告诉他批准以后自动到账')
+            f.balance = '63.20'
+            emit(P, {'kind': 'credited', 'beans': '30', 'balance': '63.20'})
+            P.wait_for_selector('text=牵豆到账了，现在有 63.20 牵豆', timeout=8000)
+            ok(P.locator('.hn-num', has_text='63.20').count() >= 1, '不是这一页发起的入账（上次没交付完的、后来批准了的）：原生说一声，页面提示并刷新余额')
+            ok(f.posts == [] and f.iap_gets == 1, '从头到尾网页只取了一次内购的配置，没有发别的', [f.posts, f.iap_gets])
             c.close()
 
             print('【3 手机浏览器，能充】')

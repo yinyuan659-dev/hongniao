@@ -254,9 +254,14 @@ export class TripService {
 
   /** 大厅「旅行」首页：我的领队 + 他的线路 + 排行榜前三名的头像 */
   async home(userId: bigint) {
-    const [leaderId, board] = await Promise.all([this.myLeaderId(userId), this.board()]);
+    const [leaderId, board, me] = await Promise.all([
+      this.myLeaderId(userId), this.board(),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { inviterId: true, isLeader: true } }),
+    ]);
     const u = leaderId ? await this.prisma.user.findUnique({ where: { id: leaderId }, select: USER_BRIEF }) : null;
     return {
+      /** No inviter yet (and not a leader myself): the page shows a line "invited by a leader? fill in the ID" → /inviter (2026-12-12) */
+      canBindInviter: !!me && !me.inviterId && !me.isLeader,
       leader: u ? { ...this.leaderView(u, board), self: u.id === userId } : null,
       trips: u ? await this.openTrips(u.id) : [],
       top: board.slice(0, 3).map((b) => ({ id: b.id, nickname: b.nickname, avatar: b.avatar })),

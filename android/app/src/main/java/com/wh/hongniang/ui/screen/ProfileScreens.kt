@@ -181,6 +181,8 @@ fun MeScreen(modifier: Modifier = Modifier, initialUser: UserProfile?, onNav: (S
                     MeCell(IC_SHIELD, Color(0xFFFF9500), "真人认证", first = true, onClick = { onNav(hnH5("/kyc?next=/me")) }) { MeValue("未完成", dot = true) }
                 }
                 MeCell(IC_LOCK, Color(0xFF007AFF), "登录设备", first = !needKyc, onClick = { onNav(hnH5("/devices")) }) { MeValue(deviceCount?.let { "$it 台" }) }
+                // My inviter (web page): people who registered in the App fill in the inviter's 6-digit ID here; binds once, never changes
+                MeCell(IC_USERS, Color(0xFFFF9F0A), "我的邀请人", onClick = { onNav(hnH5("/inviter")) }) { MeValue() }
             }
             MeGroup(
                 t("me.group.settings"),

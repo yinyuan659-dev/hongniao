@@ -24,6 +24,8 @@ interface HomeData {
   top: { id: string; nickname: string; avatar: string }[];
   /** 榜上一共几位领队 */
   leaders: number;
+  /** I have no inviter yet and I am not a leader myself (older servers do not send it) */
+  canBindInviter?: boolean;
 }
 
 /** 大厅「旅行」tab。reloadRef：把「重新取一次」的函数交给外面（大厅的下拉刷新、再点一下 tab 用） */
@@ -56,6 +58,12 @@ export function TravelTab({ reloadRef }: { reloadRef?: MutableRefObject<(() => P
             </div>
           </div>
           <Chevron />
+        </div>
+      )}
+      {/* No inviter yet: a leader who brought this person in can be filled in here (binds once) → the card above becomes that leader */}
+      {d.canBindInviter && (
+        <div className="hn-t2" data-act="bind-inviter" onClick={() => nav('/inviter')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, padding: '0 20px 10px', fontSize: 12.5, cursor: 'pointer' }}>
+          是领队邀请你来的？<span style={{ color: 'var(--hn-rose)', fontWeight: 600 }}>填 TA 的 ID</span><Ic n="right" s={13} style={{ color: 'var(--hn-rose)' }} />
         </div>
       )}
       {d.leaders > 0 && (

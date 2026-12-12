@@ -86,6 +86,8 @@ export function MePage() {
   const [kyc, setKyc] = useState<{ required: boolean; realname: boolean } | null>(null);
   /** 能登录这个账号的设备有几台；null = 还没取到 */
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
+  /** Who invited me; null = not loaded yet (the row then shows no value) */
+  const [inviter, setInviter] = useState<{ bound: boolean; inviter: { nickname: string } | null } | null>(null);
   /** 并号后回到原来的账号时的一次性提示 */
   const [flash, setFlash] = useState('');
 
@@ -97,6 +99,7 @@ export function MePage() {
     api<{ balance: string }>('/ai-wallet').then((w) => setBalance(w.balance)).catch(() => {});
     api<{ required: boolean; realname: boolean }>('/kyc/status').then(setKyc).catch(() => {});
     api<{ devices: unknown[] }>('/devices').then((r) => setDeviceCount(r.devices.length)).catch(() => {});
+    api<{ bound: boolean; inviter: { nickname: string } | null }>('/app/invite/inviter').then(setInviter).catch(() => {});
     // 并号后回到原来的账号：顶上提示一次
     try {
       const f = sessionStorage.getItem(FLASH_KEY);
@@ -245,6 +248,10 @@ export function MePage() {
             {/* 收款方式（支付第 2 步）：自己的微信 / 支付宝收款码。现在只有领队用得上（收旅行款），所以只有领队有这一行；以后发推荐奖励也用它 */}
             {me.isLeader && <Cell icon="wallet" color="#12b76a" title="收款方式" onClick={() => nav('/payee')}><Val /></Cell>}
         <Cell icon="link" color="#af52de" title={t('me.inviteCard')} onClick={() => nav('/invite-card')}><Val /></Cell>
+        {/* My inviter: who referred me. Not bound yet → fill in the 6-digit ID there (once, never changes) */}
+        <Cell icon="users" color="#ff9f0a" title={t('me.inviter')} onClick={() => nav('/inviter')}>
+          <Val value={inviter === null ? undefined : inviter.bound ? inviter.inviter?.nickname ?? '' : t('me.inviterNone')} />
+        </Cell>
       </div>
 
       <div className="me-gh">{t('me.group.settings')}</div>

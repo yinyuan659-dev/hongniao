@@ -29,6 +29,23 @@ ios/signing/
 # 支付宝、微信支付的应用私钥、证书、密钥工具（私钥泄露 = 别人能用我们的名义调收款接口），仓库是公开的，只放在本机
 paytools/
 
+# 领队入驻说明片的中间产物：实拍素材拆出来的逐帧图（几十 MB）、渲染出来的预览帧和成片。
+# 能重新生成（design/video/leader/ 里的脚本），不入库；放到网页上的那一份在 web/public/media/。
+design/video/leader/footage/
+design/video/leader/out/
+# 用户给的原始素材（头像、实拍），只放在本机
+biaoge/
+# 视频不进仓库（用户 2026-12-12 定的：里面是他声音的克隆和实拍，仓库是公开的），只放在本机和服务器上：
+#   web/public/media/leader.mp4          介绍页「领队入驻」那一段放的成片（服务器上 /opt/hongniang/www/web/media/leader.mp4）
+#   design/video/leader/assets/trip.mp4  做片子用的那段实拍
+# ⚠ 换一台电脑拉代码以后构建网页，web/dist 里没有 leader.mp4；putdir 会先清空服务器上的网页目录——
+#   在那台电脑上部署网页之前，先把 leader.mp4 放回 web/public/media/（deploy/landing_check.py 会查它在不在）。
+web/public/media/leader.mp4
+design/video/leader/assets/trip.mp4
+design/video/leader/shots/_demo.mp4
+# 他本人参考录音在本机的路径（文件名像地址），只放在本机；入库的 script.json 里是占位的字
+design/video/leader/*.local.json
+
 # ---- 构建产物 ----
 dist/
 build/

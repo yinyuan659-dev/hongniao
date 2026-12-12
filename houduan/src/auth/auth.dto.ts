@@ -30,7 +30,7 @@ export class RegisterDto {
   @IsString()
   avatar?: string;
 
-  /** 邀请码（邀请人短号，可选）：填了按码归因，不填按「同 IP + 同平台 48h 内的邀请页访问」归因 */
+  /** Invite code (the inviter's 6-digit ID, optional). Given → the new user is recorded under that inviter. Not given → no inviter (IP-based guessing was removed 2026-12-12); the user can fill it in later under "Me → My inviter". */
   @IsOptional()
   @IsString()
   @Length(1, 20)

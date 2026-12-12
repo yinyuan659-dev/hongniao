@@ -3,7 +3,7 @@ import { get, put } from '../api';
 import { Page, Status, Switch, askText, confirmBox, fail, fmt, toast, useLoad } from '../ui';
 
 /**
- * 开关与参数：真人认证门槛、充值开关、每日推荐和喜欢、视频见面的价格、旅行（默认领队、默认返佣比例）、通话画质。
+ * 开关与参数：真人认证门槛、充值开关、iPhone 内购（开关、沙盒名单）、每日推荐和喜欢、视频见面的价格、旅行（默认领队、默认返佣比例）、通话画质。
  * 都是「改了就生效」，后端最多 30 秒读到新值。App 版本（提示更新 / 强制更新）单独一页。
  */
 interface Match { dailyRecs: number; dailyLikes: number; videoNeedLike: boolean }
@@ -11,9 +11,47 @@ interface TripCfg { defaultLeader: { id: string; shortId: string | null; nicknam
 interface CallCfg { width: number; height: number; fps: number; bitrate: number }
 /** 充值：开关、服务器上支付宝配没配好（没配好时开不了，alipayWhy 是原因）、两张证书哪天到期 */
 interface PayCfg { topupOn: boolean; alipayReady: boolean; alipayWhy: string; appId: string; sellerId: string; appCertExpire: string | null; alipayCertExpire: string | null; amounts: number[] }
+/**
+ * iPhone 内购（2026-12-11，后端 houduan/src/pay/iap.service.ts）：总开关、能用沙盒入账的账号、送审时临时用的「沙盒给所有账号入账」。
+ * 沙盒 = 不花真钱的测试购买。这几样改了马上生效。
+ */
+interface IapCfg {
+  on: boolean; sandboxAll: boolean; sandboxUsers: { id: string; shortId: string; nickname: string }[]; maxSandboxUsers: number;
+  bundleId: string; products: { id: string; yuan: number; beans: string }[];
+}
+/** 最近交上来的一张内购凭证：谁交的、哪笔交易、哪个环境、怎么处理的 */
+interface IapLog {
+  id: string; createdAt: string; environment: string; verified: boolean; result: string; note: string; orderNo: string;
+  userId: string; transactionId: string; productId: string; user: { shortId: string | null; nickname: string } | null;
+}
+const IAP_RESULT: Record<string, string> = { credited: '入了账', dup: '早就入过了', ignored: '开关关着，没入账', rejected: '没给入账', error: '处理出错' };
 
 export function SettingsPage() {
   const pay = useLoad(() => get<PayCfg>('/pay/config'), []);
+  const iap = useLoad(() => get<IapCfg>('/pay/iap'), []);
+  const [iapLog, setIapLog] = useState<IapLog[] | null>(null);
+  const setIap = async (on: boolean) => {
+    if (on && !(await confirmBox('打开 iPhone 内购？', '打开后，新版 iPhone App 的充值页会出现购买（老版本没有变化）。先确认：苹果后台的「付费 App 协议」签好了、六个商品建好并且能买了。', { ok: '打开' }))) return;
+    if (!on && !(await confirmBox('关掉 iPhone 内购？', '关掉后 App 里不再出现购买。已经付了款、还没到账的那些不会丢：留在苹果那边，重新打开以后用户再打开 App 会自动到账。', { ok: '关掉', danger: true }))) return;
+    try { iap.setData(await put('/pay/iap', { on })); toast(on ? '已打开' : '已关掉'); } catch (e) { fail(e); }
+  };
+  const setSandboxAll = async (on: boolean) => {
+    if (on && !(await confirmBox('沙盒的购买给所有账号入账？', '只在把 App 交给苹果审核的那几天打开：审核员是在沙盒里买的，他的账号事先不知道，买了不到账会被打回。打开期间，任何装了测试版（TestFlight）的人在沙盒里不花钱也能拿到牵豆。过审以后记得关掉。', { ok: '打开', danger: true }))) return;
+    try { iap.setData(await put('/pay/iap', { sandboxAll: on })); toast(on ? '已打开，过审以后记得关' : '已关掉'); } catch (e) { fail(e); }
+  };
+  const addSandbox = async () => {
+    const v = await askText('加一个能用沙盒入账的账号', { body: '填这个账号的 6 位 ID（App 里「我的」页上有）。加进来以后，他在沙盒里买的（不花真钱）会真的到账。', placeholder: '6 位 ID' });
+    if (v === null) return;
+    if (!/^\d{6}$/.test(v.trim())) return toast('填 6 位 ID', true);
+    try { iap.setData(await put('/pay/iap', { sandboxAdd: v.trim() })); toast('加上了'); } catch (e) { fail(e); }
+  };
+  const removeSandbox = async (u: { id: string; nickname: string; shortId: string }) => {
+    if (!(await confirmBox(`把 ${u.nickname}（${u.shortId || u.id}）拿出名单？`, '拿出以后，他在沙盒里买的不再入账。已经到账的牵豆不动。'))) return;
+    try { iap.setData(await put('/pay/iap', { sandboxRemove: u.id })); toast('拿掉了'); } catch (e) { fail(e); }
+  };
+  const loadIapLog = async () => {
+    try { setIapLog(await get<IapLog[]>('/pay/iap/log', { size: 20 })); } catch (e) { fail(e); }
+  };
   const setTopup = async (on: boolean) => {
     if (on && !(await confirmBox('打开充值？', '打开后，用户在网页版就能用支付宝充值牵豆了（iPhone 的 App 里不会出现）。钱直接进公司的支付宝。', { ok: '打开' }))) return;
     if (!on && !(await confirmBox('关掉充值？', '关掉后不能再下新的充值单。已经在付款的那些单不受影响：付了照样到账。', { ok: '关掉', danger: true }))) return;
@@ -84,6 +122,71 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
+          <div className="card" data-info="iap">
+            <div className="card-hd">iPhone 内购<small>App Store · 在 iPhone App 里充牵豆</small></div>
+            <div className="card-bd rows">
+              <div className="row">
+                <div>
+                  <b>允许在 iPhone App 里充值</b>
+                  <p>档位 {iap.data?.products.map((p) => p.yuan).join('、') ?? '…'} 元，1 元 = 1 牵豆，和安卓、网页一样（苹果的抽成平台出）。只有新版 App 里才出现购买，老版本没有变化。充了就不退。和上面支付宝的开关互不影响，改了马上生效。</p>
+                </div>
+                {iap.data ? <Switch on={iap.data.on} onChange={setIap} /> : <small>…</small>}
+              </div>
+              <div className="row" style={{ alignItems: 'flex-start' }}>
+                <div>
+                  <b>能用沙盒入账的账号</b>
+                  <p>沙盒 = 不花真钱的测试购买（开发时、TestFlight 的测试用户、苹果的审核员买的都是它）。只有这里列的账号在沙盒里买的才到账，别人的一律不入。最多 {iap.data?.maxSandboxUsers ?? 50} 个。</p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                    {(iap.data?.sandboxUsers ?? []).map((u) => (
+                      <span key={u.id} className="tag blue" data-sandbox={u.shortId || u.id} style={{ cursor: 'pointer' }} title="点一下拿出名单" onClick={() => removeSandbox(u)}>{u.nickname}（{u.shortId || `用户 ${u.id}`}） ✕</span>
+                    ))}
+                    {iap.data && iap.data.sandboxUsers.length === 0 && <span className="muted">现在一个都没有</span>}
+                  </div>
+                </div>
+                <button className="btn ghost sm" disabled={!iap.data} onClick={addSandbox}>加一个</button>
+              </div>
+              <div className="row">
+                <div>
+                  <b>沙盒的购买给所有账号入账</b>
+                  <p>平时关着。<b>只在送审那几天打开</b>：苹果的审核员是在沙盒里买的，账号是他自己新注册的、事先加不进名单，买了不到账会被打回。过审以后关掉。</p>
+                </div>
+                {iap.data ? <Switch on={iap.data.sandboxAll} onChange={setSandboxAll} /> : <small>…</small>}
+              </div>
+              <div className="row" style={{ alignItems: 'flex-start' }}>
+                <div>
+                  <b>苹果后台要建的商品</b>
+                  <p>App {iap.data?.bundleId ?? '…'}，六个「消耗型」商品，价格选成和档位一样的：</p>
+                  <p style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12, lineHeight: 1.7 }}>{(iap.data?.products ?? []).map((p) => <span key={p.id} style={{ display: 'block' }}>{p.id} → ¥{p.yuan}，到账 {p.beans} 牵豆</span>)}</p>
+                </div>
+              </div>
+              <div className="row" style={{ alignItems: 'flex-start' }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <b>最近交上来的凭证</b>
+                  <p>App 每买一笔会把苹果给的凭证交给服务器。「买了没到账」先看这里：没给入账的会写着为什么。</p>
+                  {iapLog && (
+                    <table style={{ marginTop: 8 }} data-info="iap-log">
+                      <tbody>
+                        {iapLog.map((l) => (
+                          <tr key={l.id}>
+                            <td className="num">{fmt(l.createdAt, true)}</td>
+                            <td>{l.user ? `${l.user.nickname}（${l.user.shortId ?? '—'}）` : l.userId ? `用户 ${l.userId}` : '—'}</td>
+                            <td className="wrap">
+                              <span className={'tag ' + (l.result === 'credited' ? 'green' : l.result === 'rejected' || l.result === 'error' ? 'red' : 'gray')}>{IAP_RESULT[l.result] ?? l.result}</span>
+                              {l.environment === 'Sandbox' && <> <span className="tag orange">沙盒</span></>}
+                              {!l.verified && <> <span className="tag red">签名没验过</span></>}
+                              <br /><small>{[l.productId.replace(/^.*\.beans\./, '') && `${l.productId.replace(/^.*\.beans\./, '')} 元档`, l.transactionId && `交易 ${l.transactionId}`, l.note].filter(Boolean).join(' · ') || '—'}</small>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {iapLog && iapLog.length === 0 && <p className="muted">还没有人交过。</p>}
+                </div>
+                <button className="btn ghost sm" onClick={loadIapLog}>{iapLog ? '刷新' : '看'}</button>
+              </div>
+            </div>
+          </div>
           <div className="card">
             <div className="card-hd">每日推荐、喜欢、视频见面</div>
             <div className="card-bd rows">
@@ -120,7 +223,7 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
-      <Status loading={false} error={kyc.error || pay.error || match.error || fee.error || trip.error || call.error} empty={false} />
+      <Status loading={false} error={kyc.error || pay.error || iap.error || match.error || fee.error || trip.error || call.error} empty={false} />
     </Page>
   );
 }

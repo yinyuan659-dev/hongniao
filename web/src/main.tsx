@@ -3,6 +3,10 @@ import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import './theme.css';
 import { setToken } from './api';
+import { captureInvite } from './invite';
+
+// 从推荐链接（/t/?u=6 位 ID）进来的：先把推荐人记下来，再进注册流程（invite.ts）。要在页面画出来之前做
+captureInvite();
 
 // App 里用内嵌网页打开某一页（相亲画像、AI 费用）时，网址是 /#/card/me?token=xxx：
 // 用 App 的登录身份，然后把 token 从网址里去掉（不留在浏览记录里）。大厅那个入口（/hall-embed）自己处理，不动它。

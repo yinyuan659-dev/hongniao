@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectionRegistry } from '../im/connection.registry';
 
@@ -14,6 +14,9 @@ export async function resolveInviteUser(prisma: PrismaService, code: string) {
   return null;
 }
 
+/** What "my inviter" pages show about a person */
+const BRIEF = { id: true, shortId: true, nickname: true, avatar: true, isLeader: true } as const;
+
 /** 从 UA 判断平台（页面访问 / 归因匹配用） */
 export function platformOfUa(ua: string): 'ios' | 'android' | 'other' {
   if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
@@ -24,7 +27,8 @@ export function platformOfUa(ua: string): 'ios' | 'android' | 'other' {
 /**
  * 专属邀请页（/t/?u=短号）：
  * - card：公开的名片数据，女生版给男生看（价目/评分/照片/近况），男生版给女生看（累计送出/加入天数）
- * - click：页面访问记录，供安装后首启归因
+ * - click：页面访问记录。Only feeds the "opened in the last 30 days" number now; it is no longer used to guess the
+ *   inviter at registration (removed 2026-12-12, see auth.service.ts attributeInvite).
  * - mine：App 内「我的邀请名片」页数据（链接、点击数、成功邀请数）
  */
 @Injectable()
@@ -137,5 +141,58 @@ export class InviteService {
     ]);
     const code = u.shortId ?? u.id.toString();
     return { code, link: `${SITE_BASE}/t/?u=${code}`, clicks30d: clicks, invited, recent };
+  }
+
+  // ---------- Bind an inviter after registration (2026-12-12) ----------
+  // People who register inside the App never send an invite code, so they can fill in the inviter's 6-digit ID later.
+  // Rules (decided by the owner): no deadline; only while inviter_id is still empty; once bound it never changes.
+
+  private brief(u: { id: bigint; shortId: string | null; nickname: string; avatar: string; isLeader: boolean }) {
+    return { id: u.id, shortId: u.shortId, nickname: u.nickname, avatar: u.avatar, isLeader: u.isLeader };
+  }
+
+  /** Who invited me. bound = inviter_id is set (the inviter account itself may be gone or banned → inviter still shown if the row exists). */
+  async myInviter(userId: bigint) {
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { inviterId: true } });
+    if (!me) throw new NotFoundException('用户不存在');
+    if (!me.inviterId) return { bound: false, inviter: null };
+    const u = await this.prisma.user.findUnique({ where: { id: me.inviterId }, select: BRIEF });
+    return { bound: true, inviter: u ? this.brief(u) : null };
+  }
+
+  /**
+   * Shared by "look up" and "bind": resolve the 6-digit ID and apply every rule.
+   * Throws 400/404 with a reason code: bound | bad_code | not_found | self | loop.
+   */
+  private async bindTarget(userId: bigint, code: string) {
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, inviterId: true } });
+    if (!me) throw new NotFoundException('用户不存在');
+    if (me.inviterId) throw new BadRequestException({ message: '你已经有邀请人了，不能更改', reason: 'bound' });
+    const c = (code ?? '').trim();
+    if (!/^\d{6}$/.test(c)) throw new BadRequestException({ message: '请填 6 位数字的 ID', reason: 'bad_code' });
+    const target = await this.prisma.user.findUnique({ where: { shortId: c }, select: { ...BRIEF, status: true, inviterId: true } });
+    if (!target || target.status !== 0) throw new NotFoundException({ message: '没有找到这个 ID，请核对后再填', reason: 'not_found' });
+    if (target.id === userId) throw new BadRequestException({ message: '不能填自己的 ID', reason: 'self' });
+    // No loops: the target must not be someone I invited, directly or further down the chain.
+    let up = target.inviterId;
+    for (let hop = 0; up && hop < 64; hop++) {
+      if (up === userId) throw new BadRequestException({ message: 'TA 是通过你（或你邀请的人）注册的，不能反过来绑定', reason: 'loop' });
+      up = (await this.prisma.user.findUnique({ where: { id: up }, select: { inviterId: true } }))?.inviterId ?? null;
+    }
+    return target;
+  }
+
+  /** Look up before binding: shows who the ID belongs to (or says why it cannot be bound). Changes nothing. */
+  async bindLookup(userId: bigint, code: string) {
+    return this.brief(await this.bindTarget(userId, code));
+  }
+
+  /** Bind once. Does not follow the inviter, does not notify anyone; it only writes user.inviter_id. */
+  async bind(userId: bigint, code: string) {
+    const target = await this.bindTarget(userId, code);
+    // Conditional write: two requests at the same moment → only one wins.
+    const done = await this.prisma.user.updateMany({ where: { id: userId, inviterId: null }, data: { inviterId: target.id } });
+    if (done.count !== 1) throw new BadRequestException({ message: '你已经有邀请人了，不能更改', reason: 'bound' });
+    return { bound: true, inviter: this.brief(target) };
   }
 }

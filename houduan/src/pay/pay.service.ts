@@ -10,6 +10,7 @@ import { AlipayClient } from './alipay.client';
 import { NewOrder, OrderPatch, PayCore, PayStore } from './pay.core';
 import { bjTime, fenToYuan, guessChannel, isNo, PAY_CHANNELS, PayChannel, TOPUP_AMOUNTS } from './pay.rules';
 import { readProof } from './trippay.rules';
+import { IAP_CHANNEL, iapEnvOfOrderNo } from './iap.rules';
 
 /** 数据库那一层：pay.core.ts 要的那几个动作，用 Prisma 做 */
 class PrismaPayStore implements PayStore {
@@ -216,6 +217,8 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     return {
       ...rest, amountYuan: fenToYuan(o.amount), refundedYuan: fenToYuan(o.refunded), beans: String(Number(o.creditMicro) / 1_000_000),
       proofs: readProof(proof).length,
+      /** 苹果内购的单：Production 正式 | Sandbox 沙盒（不花真钱的测试购买）；别的单是 null。从订单号上看出来的（iap.rules.ts 的 iapOrderNo） */
+      iapEnv: o.channel === IAP_CHANNEL ? iapEnvOfOrderNo(o.orderNo) : null,
     };
   }
 
@@ -296,10 +299,17 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     const monthFrom = new Date(Date.UTC(bj.getUTCFullYear(), bj.getUTCMonth(), 1) - 8 * 3600_000);
     const paid = ['paid', 'part_refund', 'refunded'];
     const one = async (from: Date) => {
-      // 只算平台自己收的（充值）。领队用自己的收款码收的旅行款不经过平台，不算进来
-      const p = await this.prisma.payOrder.aggregate({ where: { payee: 'platform', status: { in: paid }, paidAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
+      // paid = 平台的支付宝收到的（充值）。领队用自己的收款码收的旅行款不经过平台，不算进来；
+      // 苹果内购的另外算（apple）：那是苹果收的、标价多少算多少，苹果抽成以后才结给公司，和进了支付宝的钱不是一回事。
+      const p = await this.prisma.payOrder.aggregate({ where: { payee: 'platform', channel: { startsWith: 'alipay' }, status: { in: paid }, paidAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
       const r = await this.prisma.payRefund.aggregate({ where: { status: 'success', doneAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
-      return { paid: fenToYuan(p._sum.amount ?? 0), paidCount: p._count._all, refund: fenToYuan(r._sum.amount ?? 0), refundCount: r._count._all };
+      // 沙盒的单（订单号 AS 开头）没花真钱，不算进金额，只数有几笔
+      const a = await this.prisma.payOrder.aggregate({ where: { channel: IAP_CHANNEL, orderNo: { startsWith: 'AP' }, status: 'paid', paidAt: { gte: from } }, _sum: { amount: true }, _count: { _all: true } });
+      const sandbox = await this.prisma.payOrder.count({ where: { channel: IAP_CHANNEL, orderNo: { startsWith: 'AS' }, paidAt: { gte: from } } });
+      return {
+        paid: fenToYuan(p._sum.amount ?? 0), paidCount: p._count._all, refund: fenToYuan(r._sum.amount ?? 0), refundCount: r._count._all,
+        apple: fenToYuan(a._sum.amount ?? 0), appleCount: a._count._all, appleSandboxCount: sandbox,
+      };
     };
     return { today: await one(dayFrom), month: await one(monthFrom) };
   }

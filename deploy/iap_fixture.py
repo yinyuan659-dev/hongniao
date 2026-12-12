@@ -26,7 +26,22 @@ OID_MID = x509.ObjectIdentifier('1.2.840.113635.100.6.2.1')
 NOW = datetime.datetime.now(datetime.timezone.utc)
 DAY = datetime.timedelta(days=1)
 BUNDLE = 'com.wh.hongniang'
-TOKEN = '3f2b8c1e-7a4d-4e9b-9c35-0d6a1b2e4f70'      # 测试里「这个账号的编号」
+# 测试里的那个账号、算账号编号用的密钥（都是随便写的，只在本机测试里用）
+USER_ID = '1001'
+SECRET = 'iap-try-secret-only-for-local-tests'
+
+
+def account_token(user_id, secret):
+    """和 houduan/src/pay/iap.rules.ts 的 iapAccountToken 是同一个算法（iap-try.ts 里会核对两边算出来一样）"""
+    import hashlib
+    h = bytearray(hashlib.sha256(('iap-account:%s:%s' % (user_id, secret)).encode()).digest())
+    h[6] = (h[6] & 0x0f) | 0x40
+    h[8] = (h[8] & 0x3f) | 0x80
+    x = bytes(h[:16]).hex()
+    return '%s-%s-%s-%s-%s' % (x[:8], x[8:12], x[12:16], x[16:20], x[20:])
+
+
+TOKEN = account_token(USER_ID, SECRET)      # 测试里「这个账号的编号」
 
 
 def b64u(b):
@@ -114,9 +129,17 @@ def main():
         'xcodeEnv': good.sign(txn(environment='Xcode')),
         'subscription': good.sign(txn(type='Auto-Renewable Subscription')),
         'badTxnId': good.sign(txn(transactionId='abc; DROP TABLE')),
+        # 交易号 31 位：订单号那一列放不下（A + P/S + 交易号最长 32 位），不认
+        'longTxnId': good.sign(txn(transactionId='2' * 31)),
+        # 下面几张是测「交凭证入账」那一整段流程用的（iap-try.ts 第五段）
+        'good10': good.sign(txn(productId=BUNDLE + '.beans.10', transactionId='2000000812345679', price=10000)),
+        # 沙盒里的交易号和上面那张正式的一模一样：两套号万一撞了，也不能算成同一笔
+        'sandboxSameId': good.sign(txn(environment='Sandbox')),
+        'refundedSandbox': good.sign(txn(environment='Sandbox', transactionId='2000000899990003', revocationDate=int(NOW.timestamp() * 1000), revocationReason=1)),
     }
     out = {'_说明': '假的证书链签出来的凭证，只给 iap-try.ts 测试用（deploy/iap_fixture.py 造的）。线上只认苹果的根证书，这里的一张都过不了。',
-           'madeAt': NOW.isoformat(), 'root': good.fingerprint(), 'otherRoot': other.fingerprint(), 'token': TOKEN, 'bundleId': BUNDLE, 'cases': cases}
+           'madeAt': NOW.isoformat(), 'root': good.fingerprint(), 'otherRoot': other.fingerprint(), 'token': TOKEN, 'userId': USER_ID, 'secret': SECRET,
+           'bundleId': BUNDLE, 'cases': cases}
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('写了 %s：%d 张凭证，%d 字节' % (os.path.relpath(OUT, os.path.dirname(HERE)), len(cases), os.path.getsize(OUT)))
 

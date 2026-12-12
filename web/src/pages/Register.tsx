@@ -4,6 +4,7 @@ import { api, getDeviceId, setDid, setToken, UserProfile } from '../api';
 import { useApp } from '../store';
 import { IcpFooter } from '../hn';
 import { toUploadImage } from '../image';
+import { clearInvite, pendingInvite } from '../invite';
 import { t } from '../i18n';
 
 const AGES = Array.from({ length: 43 }, (_, i) => 18 + i); // 18 - 60
@@ -91,6 +92,15 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  // 从别人的推荐链接进来的（invite.ts）：顶上告诉他是谁邀请的，注册时把推荐人的 ID 交给服务器。没有的话这一页和以前一模一样
+  const [inviteCode] = useState(() => pendingInvite());
+  const [inviter, setInviter] = useState<{ nickname: string; avatar: string } | null>(null);
+  useEffect(() => {
+    if (!inviteCode) return;
+    api<{ nickname: string; avatar: string }>(`/app/invite/card/${inviteCode}`)
+      .then((c) => setInviter({ nickname: String(c.nickname ?? ''), avatar: String(c.avatar ?? '') }))
+      .catch(() => setInviter(null)); // 查不到这个人（ID 不对、号被封了）：不显示，注册照常；服务器那边也不会绑
+  }, []);
 
   const submit = async () => {
     if (!avatarFile) return setError(t('register.needAvatar'));
@@ -107,17 +117,19 @@ export function RegisterPage() {
       // 「不支持的文件类型」用户看不懂：换成说清楚要什么图的那一句
       if (uploadJson.code !== 0) throw new Error(/不支持|not supported/i.test(String(uploadJson.msg)) ? t('register.avatarBad') : uploadJson.msg || t('register.avatarUploadFailed'));
 
-      const r = await api<{ token: string; did?: string; user: UserProfile; inviter?: { id: string } | null }>('/auth/register', {
+      const r = await api<{ token: string; did?: string; user: UserProfile }>('/auth/register', {
         method: 'POST',
-        body: { deviceId: getDeviceId(), nickname: nickname.trim(), age, gender, avatar: uploadJson.data.url },
+        // inviteCode：推荐人的 6 位 ID。服务器只在注册时把新用户记到他名下一次，以后不变
+        body: { deviceId: getDeviceId(), nickname: nickname.trim(), age, gender, avatar: uploadJson.data.url, ...(inviteCode ? { inviteCode } : {}) },
       });
+      clearInvite();
       setToken(r.token);
       setDid(r.did);
       setUser(r.user);
       nav('/plaza', { replace: true });
-      // 通过 TA 的专属邀请页来的：直接打开 TA 的主页；否则先去 AI 红娘那里做资料收集
-      if (r.inviter?.id) nav(`/u/${r.inviter.id}`);
-      else nav('/interview');
+      // 注册完都先去 AI 红娘那里做资料收集。
+      // （老项目里从邀请页来的人会被直接带去邀请人的主页；这里的推荐人是朋友、是领队，不是相亲对象，不这么做了。）
+      nav('/interview');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -128,7 +140,19 @@ export function RegisterPage() {
   return (
     <div className="app">
       <div className="page page-pad page-center">
-        <div style={{ textAlign: 'center', fontSize: 28, fontWeight: 700, letterSpacing: 6, marginBottom: 30 }}>{t('app.name')}</div>
+        <div style={{ textAlign: 'center', fontSize: 28, fontWeight: 700, letterSpacing: 6, marginBottom: inviter ? 16 : 30 }}>{t('app.name')}</div>
+
+        {/* 从推荐链接来的：是谁邀请的 */}
+        {inviter && (
+          <div data-info="inviter" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18, padding: '10px 14px', borderRadius: 16, background: 'var(--bg-input)', border: '1px solid var(--line)' }}>
+            <div className="avatar" style={{ width: 40, height: 40, flexShrink: 0 }}>{inviter.avatar && <img src={inviter.avatar} alt="" />}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('invite.bannerTitle', { name: inviter.nickname, app: t('app.name') })}</div>
+              <div className="small" style={{ marginTop: 2 }}>{t('invite.bannerSub')}</div>
+            </div>
+            <a href="/welcome.html" style={{ flexShrink: 0, fontSize: 12, color: 'var(--accent)', textDecoration: 'none', whiteSpace: 'nowrap' }}>{t('invite.bannerMore')}</a>
+          </div>
+        )}
 
         {/* 头像 */}
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>

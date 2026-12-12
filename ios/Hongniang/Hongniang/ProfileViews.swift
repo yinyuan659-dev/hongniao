@@ -203,6 +203,8 @@ struct MeView: View {
             // 专属邀请网页（链接 + 二维码）：女生发给男生 / 男生发给女生，下载后自动归因到我
             meGroup(t("me.group.tools")) {
                 navRow("link", .purple, t("me.inviteCard"), route: .inviteCard, first: true)
+                // My inviter (web page): people who registered in the App fill in the inviter's 6-digit ID here; binds once, never changes
+                navRow("person.2.fill", .orange, "我的邀请人", route: .web("/inviter"))
             }
             meGroup(t("me.group.settings"), footer: settingsFooter(u)) {
                 // 相亲资料 = AI 红娘的那页问答（头像 / 昵称 / 照片墙在最上面那张卡里改）
