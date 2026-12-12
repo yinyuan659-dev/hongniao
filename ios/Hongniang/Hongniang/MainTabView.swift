@@ -70,6 +70,8 @@ struct MainTabView: View {
         let likes = sum?.likedMeNew ?? 0
         let notices = notice?.unread ?? 0
         unreadTotal = msgs + likes + notices
+        // The App icon shows the same number (PushCenter.swift)
+        PushCenter.shared.setBadge(unreadTotal)
     }
 
     private var bottomBar: some View {

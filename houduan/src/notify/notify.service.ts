@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectionRegistry } from '../im/connection.registry';
+import { offlinePush } from '../push/push.rules';
 
 /**
  * 分类通知：落库 + 在线实时推送（WS 帧 op=notify）。
@@ -30,6 +31,7 @@ export class NotifyService {
       event: kind,
       data: { title, body, refId: refId.toString() },
     });
+    offlinePush(this.registry, [userId], { title: title || '一线牵', body: body || title, hn: { kind: 'notice', link: '' }, threadId: `notice-${kind}` });
   }
 
   /** 批量推送（如：新约单推给同城异性） */
@@ -43,6 +45,7 @@ export class NotifyService {
       event: kind,
       data: { title, body, refId: refId.toString() },
     });
+    offlinePush(this.registry, userIds, { title: title || '一线牵', body: body || title, hn: { kind: 'notice', link: '' }, threadId: `notice-${kind}` });
   }
 
   async list(userId: bigint, kind: string, beforeId?: bigint) {

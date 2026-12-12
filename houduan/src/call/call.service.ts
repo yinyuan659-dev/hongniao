@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectionRegistry } from '../im/connection.registry';
+import { clip, offlinePush } from '../push/push.rules';
 import { ImService } from '../im/im.service';
 import { IntimacyService } from '../intimacy/intimacy.service';
 import { SrsEndpoint, SrsService } from '../srs/srs.service';
@@ -72,6 +73,31 @@ export class CallService implements OnModuleInit, OnModuleDestroy {
     if (this.feeTimer) clearInterval(this.feeTimer);
   }
 
+  /** caller:callee -> when the last "you missed a call" push went out (one per minute per pair, so redialling does not spam) */
+  private readonly missedPushAt = new Map<string, number>();
+
+  /**
+   * Phone push "X tried to call you": sent when a call is refused because the callee has no connection.
+   * All the "may this person call that person" checks have passed by the time this runs. A tap opens the chat with the caller.
+   */
+  private async missedCallPush(caller: { id: bigint; nickname: string }, calleeId: bigint, type: number) {
+    try {
+      const key = `${caller.id}:${calleeId}`;
+      const now = Date.now();
+      if (now - (this.missedPushAt.get(key) ?? 0) < 60_000) return;
+      if (this.missedPushAt.size > 5000) this.missedPushAt.clear();
+      this.missedPushAt.set(key, now);
+      const conv = await this.im.getOrCreateSingleConversation(caller.id, calleeId);
+      offlinePush(this.registry, [calleeId], {
+        title: caller.nickname, body: type === 2 ? '邀请你视频见面（你当时不在线，没有接通）' : '给你打了语音电话（你当时不在线，没有接通）',
+        hn: { kind: 'call', convId: conv.id.toString(), convType: 1, targetId: caller.id.toString(), title: clip(caller.nickname, 30), callType: type === 2 ? 2 : 1 },
+        threadId: `conv-${conv.id}`, collapseId: `call-${conv.id}`, ttlSec: 3600,
+      });
+    } catch (e) {
+      this.logger.warn(`未接来电的推送没发起: ${e}`);
+    }
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly registry: ConnectionRegistry,
@@ -130,6 +156,8 @@ export class CallService implements OnModuleInit, OnModuleDestroy {
 
     // 对方不在线直接提示，不进入等待接听
     if (!(await this.registry.isOnline(calleeId))) {
+      // The call cannot be set up (nobody to ring), but the callee's phone gets a notification saying who tried
+      void this.missedCallPush(caller, calleeId, type);
       throw new BadRequestException('对方不在线，无法接通');
     }
 

@@ -14,7 +14,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         KeyboardDismisser.shared.start()
+        // Phone push: the notification delegate has to be in place before launch finishes (PushCenter.swift)
+        PushCenter.shared.install()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushCenter.shared.didRegister(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushCenter.shared.didFail(error)
     }
 }
 
@@ -209,6 +219,7 @@ struct RootView: View {
             WsClient.shared.close()
             // Purchases are handed over again once the new identity has entered (they carry the account they were bought for)
             IapCenter.shared.stop()
+            PushCenter.shared.stop()
             showDevices = false
             state.user = nil
             state.stage = .boot
@@ -241,12 +252,20 @@ struct RootView: View {
                 DeviceCenter.shared.start()
                 // In-app purchases: hand over transactions left undelivered, then keep listening (IapCenter.swift)
                 IapCenter.shared.start()
+                // Phone push: hand the device token to the server, open a notification that was tapped to start the App
+                PushCenter.shared.start()
             }
         }
         .onChange(of: scenePhase) { phase in
             // 回前台立即重连 IM（后台 socket 可能被系统挂起断开）
             if phase == .active, state.stage == .main {
                 WsClient.shared.connect()
+                PushCenter.shared.onActive()
+            }
+            // Gone to the background and not in a call: close the connection, so the server sends phone pushes from now on
+            // (it only pushes to a device that is not connected). A call keeps its connection: the signalling runs over it.
+            if phase == .background, state.stage == .main, callManager.phase == .idle {
+                WsClient.shared.suspend()
             }
         }
         .task {

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import type { WebSocket } from 'ws';
 import { RedisService } from '../redis/redis.service';
 import { RouteEnvelope } from './im.types';
+import type { PushNote } from '../push/push.rules';
 
 /**
  * 连接注册表：本地连接 + Redis 路由表（userId -> nodeId）。
@@ -15,6 +16,8 @@ export class ConnectionRegistry implements OnModuleInit, OnModuleDestroy {
   readonly nodeId = randomUUID();
   private readonly local = new Map<string, Set<WebSocket>>();
   private readonly socketDid = new WeakMap<WebSocket, string>();
+  /** Phone push, wired in by PushService (src/push/). null = no push (unit tests, push not loaded). */
+  private pusher: ((userIds: (bigint | string)[], note: PushNote) => void) | null = null;
 
   private static readonly ROUTE_KEY = 'im:route';
   private get channel() {
@@ -86,6 +89,32 @@ export class ConnectionRegistry implements OnModuleInit, OnModuleDestroy {
 
   isOnlineLocal(userId: string): boolean {
     return this.local.has(userId);
+  }
+
+  /** Does this login device (user_device.id) of this account have an open connection on this node */
+  hasLocalDevice(userId: bigint | string, did: string): boolean {
+    const set = this.local.get(userId.toString());
+    if (!set) return false;
+    for (const ws of set) {
+      if (ws.readyState === ws.OPEN && this.socketDid.get(ws) === did) return true;
+    }
+    return false;
+  }
+
+  setPusher(fn: ((userIds: (bigint | string)[], note: PushNote) => void) | null) {
+    this.pusher = fn;
+  }
+
+  /**
+   * Phone push for whoever of these people is not connected (the connected ones already got the frame from deliver()).
+   * Does not wait and never throws. Call it through offlinePush() in push.rules.ts.
+   */
+  pushOffline(userIds: (bigint | string)[], note: PushNote) {
+    try {
+      this.pusher?.(userIds, note);
+    } catch (e) {
+      this.logger.warn(`推送没发起: ${e}`);
+    }
   }
 
   /** 本节点上该用户已打开的连接数（用于连接数上限） */

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push Notifications. "development" here is what Xcode expects in the project; when a build is signed for
+	     TestFlight / the App Store, Xcode writes "production" into the signed App by itself. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

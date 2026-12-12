@@ -8,11 +8,14 @@ import { MessageService } from './message.service';
 import { UploadModule } from '../upload/upload.module';
 import { GroupService } from './group.service';
 import { WatchRegistry } from './watch.registry';
+import { PushController } from '../push/push.controller';
+import { PushService } from '../push/push.service';
 
 @Module({
   imports: [AuthModule, UploadModule],
-  controllers: [ImController],
-  providers: [ConnectionRegistry, WatchRegistry, GroupService, ImService, ImGateway, MessageService],
-  exports: [ConnectionRegistry, WatchRegistry, GroupService, ImService, MessageService],
+  // Phone push (src/push/) is registered here: it needs the registry, and everything that notifies people already imports this module
+  controllers: [ImController, PushController],
+  providers: [ConnectionRegistry, WatchRegistry, GroupService, ImService, ImGateway, MessageService, PushService],
+  exports: [ConnectionRegistry, WatchRegistry, GroupService, ImService, MessageService, PushService],
 })
 export class ImModule {}

@@ -75,6 +75,18 @@ final class WsClient: NSObject {
         task = nil
     }
 
+    /// The App went to the background (RootView): close the connection on purpose, so the server knows this phone is no longer
+    /// listening and sends phone pushes instead (PushCenter.swift). Unlike close(), coming back counts as a reconnect:
+    /// pages get { op: "ws_reopen" } and fetch what they missed.
+    func suspend() {
+        guard task != nil else { return }
+        manualClose = true
+        dropped = true
+        heartbeatTimer?.invalidate()
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+    }
+
     @discardableResult
     func addListener(_ handler: @escaping ([String: Any]) -> Void) -> () -> Void {
         let id = UUID()

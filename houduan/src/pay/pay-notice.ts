@@ -1,5 +1,6 @@
 import type { PrismaService } from '../prisma/prisma.service';
 import type { ConnectionRegistry } from '../im/connection.registry';
+import { offlinePush } from '../push/push.rules';
 
 /**
  * 旅行款、收款码的提醒「留底」（2026-12-09）。
@@ -13,7 +14,7 @@ import type { ConnectionRegistry } from '../im/connection.registry';
  *   payee  我的收款码审核有结果（通过 / 没通过 / 被平台作废）。ref_id = 0
  * 点了去哪由看的人是谁决定（payNoticeLinks）：付钱的人 → 那一笔的付款页；收钱的领队 → 那条线路「约单的人」；收款码 → 收款方式页。
  *
- * 手机不在线时弹系统通知这件事这里做不了：整个 App 现在没有接任何厂商推送（聊天消息不在线也不弹），那是另外一件事。
+ * 手机不在线时弹系统通知：2026-12-12 起 iPhone 接了苹果的推送（src/push/），下面 writePayNotice 里顺手发一条；安卓还没有接厂商推送。
  */
 export const PAY_NOTICE_KINDS = ['pay', 'payee'] as const;
 export type PayNoticeKind = (typeof PAY_NOTICE_KINDS)[number];
@@ -31,6 +32,8 @@ export async function writePayNotice(
   try {
     await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, kind: n.kind, title: n.title.slice(0, 60), body: n.body.slice(0, 200), refId: n.refId })) });
     await registry.deliver(ids, { op: 'conv_refresh' });
+    // Phone push for whoever is not connected; a tap opens the notices list (where each line links to the right page for that person)
+    offlinePush(registry, ids, { title: n.title || '一线牵', body: n.body || n.title, hn: { kind: 'notice', link: '/event/notices' }, threadId: `notice-${n.kind}` });
   } catch (e) {
     onError(e);
   }

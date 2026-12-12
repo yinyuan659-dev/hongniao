@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiGatewayService } from '../ai/ai-gateway.service';
 import { ConnectionRegistry } from '../im/connection.registry';
+import { offlinePush } from '../push/push.rules';
 import { WatchRegistry } from '../im/watch.registry';
 import { GroupChange, GroupService } from '../im/group.service';
 import { assertKyc } from '../common/kyc-gate';
@@ -240,6 +241,8 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.prisma.notification.createMany({ data: ids.map((userId) => ({ userId, kind: 'event', title, body: body.slice(0, 200), refId: eventId })) });
       await this.registry.deliver(ids, { op: 'notify', event: 'event', data: { title, body, refId: eventId.toString() } });
+      // Phone push for whoever is not connected; a tap opens that event
+      offlinePush(this.registry, ids, { title: `相亲活动 · ${title}`, body, hn: { kind: 'notice', link: `/event/${eventId}` }, threadId: 'notice-event', collapseId: `event-${eventId}` });
     } catch (e) {
       this.logger.warn(`活动提醒失败 ${title} ${eventId}: ${e}`);
     }

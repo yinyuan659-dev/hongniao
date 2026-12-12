@@ -48,20 +48,20 @@
 			);
 			sourceTree = "<group>";
 		};
-		2C0F51C0302C0B5D00BEC99F /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				2C0F51C1302C0B5D00BEC9A0 /* StoreKit.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		2C0F5137302C0B5C00BEC97F /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				2C0F5136302C0B5C00BEC97F /* Hongniang.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		2C0F51C0302C0B5D00BEC99F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				2C0F51C1302C0B5D00BEC9A0 /* StoreKit.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -276,6 +276,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Hongniang.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = AV662P693M;
@@ -310,6 +311,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Hongniang.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = AV662P693M;

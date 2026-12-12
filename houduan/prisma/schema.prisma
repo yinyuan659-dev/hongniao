@@ -212,6 +212,32 @@ model UserDevice {
   @@map("user_device")
 }
 
+/// Phone push device tokens (2026-12-12, src/push/). One row per token; a token belongs to whoever handed it in last.
+/// Columns approved by the owner on 2026-12-12 (draft in ios/对接约定-内购与推送.md part 2), plus device_row_id:
+/// without it a device removed from the account ("not me, remove it") would keep receiving that account's notifications.
+model PushDevice {
+  id          BigInt    @id @default(autoincrement())
+  userId      BigInt    @map("user_id")
+  /// ios; later the Android vendors (huawei / honor / xiaomi / oppo / vivo)
+  platform    String    @db.VarChar(10)
+  /// APNs device token, hex
+  token       String    @unique @db.VarChar(200)
+  /// sandbox (installed from Xcode) | production (TestFlight, App Store): two different Apple gateways
+  env         String    @default("production") @db.VarChar(12)
+  appVersion  String    @default("") @map("app_version") @db.VarChar(20)
+  /// The login device (user_device.id) that handed the token in; null = unknown (login token without a device)
+  deviceRowId BigInt?   @map("device_row_id")
+  /// Apple said the token is dead: nothing is sent to it any more
+  invalidAt   DateTime? @map("invalid_at")
+  /// Last time the App handed this token in
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("push_device")
+}
+
 /// 实人认证记录：一次认证一条（身份证 + 刷脸，阿里云金融级实人认证，或测试期的 mock）。
 /// 只存结果和供应商流水号，不存证号明文、不存人脸照片。通过才扣费（¥1，从 AI 余额按成本价扣，不加手续费）。
 model KycRecord {

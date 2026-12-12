@@ -7,6 +7,7 @@ import { assertText } from '../common/badwords';
 import { ConnectionRegistry } from './connection.registry';
 import { IntimacyService } from '../intimacy/intimacy.service';
 import { MessagePayload, ReactionView, ReplyPreview, SendFrame } from './im.types';
+import { clip, messagePreview, offlinePush } from '../push/push.rules';
 import { resolveInviteUser } from '../invite/invite.service';
 import { FILE_MAX_SIZE } from '../upload/upload.service';
 import { GroupService } from './group.service';
@@ -99,6 +100,13 @@ export class ImService {
     const payload = this.toPayload(msg, conv, sender, frame.content, reply, group);
     const targets = (await this.groups.activeIds(groupId)).filter((id) => id !== sender.id);
     await this.registry.deliver(targets, { op: 'msg', data: payload });
+    // Phone push to members who are not connected; members who muted the group are left alone
+    const loud = await this.prisma.groupMember.findMany({ where: { groupId, status: 0, muted: false, userId: { not: sender.id } }, select: { userId: true } });
+    offlinePush(this.registry, loud.map((m) => m.userId), {
+      title: group.name, body: `${clip(sender.nickname, 12)}：${messagePreview(frame.msgType, frame.content)}`,
+      hn: { kind: 'chat', convId: conv.id.toString(), convType: 2, targetId: groupId.toString(), title: clip(group.name, 30) },
+      threadId: `conv-${conv.id}`, collapseId: `conv-${conv.id}`,
+    });
     return payload;
   }
 
@@ -134,6 +142,12 @@ export class ImService {
 
     const payload = this.toPayload(msg, conv, sender, frame.content, reply);
     await this.registry.deliver([peerId], { op: 'msg', data: payload });
+    // Phone push when the other side is not connected: sender's name + the beginning of the message (owner's decision 2026-12-12)
+    offlinePush(this.registry, [peerId], {
+      title: sender.nickname, body: messagePreview(frame.msgType, frame.content),
+      hn: { kind: 'chat', convId: conv.id.toString(), convType: 1, targetId: sender.id.toString(), title: clip(sender.nickname, 30) },
+      threadId: `conv-${conv.id}`, collapseId: `conv-${conv.id}`,
+    });
     // 亲密度：发送方 +1，接收方 +0.5（异步不阻塞发送）
     void this.intimacy.bump(sender.id, peerId);
     return payload;

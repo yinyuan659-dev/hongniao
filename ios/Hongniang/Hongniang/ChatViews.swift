@@ -630,7 +630,10 @@ struct ChatRoomView: View {
     var body: some View {
         matchDecorated(decorated(msgActionLayers(mainColumn)))
             .task { await onLoad() }
+            // Phone push: no banner for the chat that is on screen (PushCenter.swift)
+            .onAppear { PushCenter.shared.chatShown(convId) }
             .onDisappear {
+                PushCenter.shared.chatHidden(convId)
                 removeListener?()
                 // 消息列表和底部「消息」上的数字重新取一次：读过的不该还算未读
                 NotificationCenter.default.post(name: .hnChatClosed, object: nil)

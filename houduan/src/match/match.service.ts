@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiGatewayService, AiPayException } from '../ai/ai-gateway.service';
 import { ConnectionRegistry } from '../im/connection.registry';
+import { clip, offlinePush } from '../push/push.rules';
 import { ImService } from '../im/im.service';
 import { normalize } from '../hn/deep.service';
 import { MatchConfig, getMatchConfig, nextRecAt, profileReady, recDay, relationOf } from '../common/chat-gate';
@@ -240,7 +241,11 @@ export class MatchService {
       conversationId = await this.onMatched(me, target);
     } else if (mine?.kind !== 'like') {
       // 告诉对方「有人喜欢你」（只是让消息页的数字刷新，不带是谁；对方跳过了我的话不打扰）
-      if (now?.kind !== 'pass') await this.registry.deliver([targetId], { op: 'match', event: 'liked', data: {} });
+      if (now?.kind !== 'pass') {
+        await this.registry.deliver([targetId], { op: 'match', event: 'liked', data: {} });
+        // Phone push: does not say who (same as the in-app frame)
+        offlinePush(this.registry, [targetId], { title: '一线牵', body: '有人喜欢了你', hn: { kind: 'like' }, threadId: 'like', collapseId: 'like' });
+      }
     }
     return {
       state: matched ? 'mutual' : 'liked',
@@ -269,6 +274,11 @@ export class MatchService {
         data: { peer: { id: me.id.toString(), nickname: me.user.nickname, avatar: me.user.avatar }, conversationId: conv.id.toString() },
       });
       await this.registry.deliver([me.id, target.id], { op: 'conv_refresh' });
+      offlinePush(this.registry, [target.id], {
+        title: '一线牵', body: `你和 ${clip(me.user.nickname, 16)} 互相喜欢了`,
+        hn: { kind: 'match', convId: conv.id.toString(), convType: 1, targetId: me.id.toString(), title: clip(me.user.nickname, 30) },
+        threadId: `conv-${conv.id}`,
+      });
       this.logger.log(`互相喜欢: ${me.id} <-> ${target.id}`);
     }
     return conv.id;

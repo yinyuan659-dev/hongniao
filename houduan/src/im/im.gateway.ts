@@ -1,12 +1,14 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   WebSocketGateway,
+  WebSocketServer,
 } from '@nestjs/websockets';
 import type { IncomingMessage } from 'http';
-import type { WebSocket } from 'ws';
+import type { Server, WebSocket } from 'ws';
 import { ConnectionRegistry } from './connection.registry';
 import { ImService } from './im.service';
 import { ReadFrame, SendFrame } from './im.types';
@@ -20,8 +22,19 @@ import { NetInfo, netOf, OpLogService } from '../common/op-log';
 import { BadWordException } from '../common/badwords';
 
 @WebSocketGateway({ path: '/ws', maxPayload: 128 * 1024 })
-export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ImGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger('ImGateway');
+  @WebSocketServer() private server?: Server;
+  /**
+   * Dead-connection check (2026-12-12, needed by phone push: "is this device connected" must be true, or a phone whose App was
+   * frozen in the background / lost its network would neither get the frame nor a push).
+   * Every 30 s the server sends a WebSocket-level ping; browsers, OkHttp and iOS answer it by themselves, no client code involved.
+   * A connection that stayed silent through two rounds in a row (60–90 s: no pong, no frame) is closed.
+   */
+  private readonly missed = new WeakMap<WebSocket, number>();
+  private beat?: NodeJS.Timeout;
+  private static readonly BEAT_MS = 30_000;
+  private static readonly MAX_MISSED = 2;
   private readonly socketUser = new WeakMap<WebSocket, bigint>();
   /** 连接时 ?lang= 带上来的界面语言，错误帧按它翻译（null = 中文） */
   private readonly socketLang = new WeakMap<WebSocket, string | null>();
@@ -41,6 +54,29 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly watch: WatchRegistry,
     private readonly opLog: OpLogService,
   ) {}
+
+  afterInit() {
+    this.beat = setInterval(() => this.sweep(), ImGateway.BEAT_MS);
+    this.beat.unref?.();
+  }
+
+  onModuleDestroy() {
+    if (this.beat) clearInterval(this.beat);
+  }
+
+  private sweep() {
+    for (const ws of this.server?.clients ?? []) {
+      const n = this.missed.get(ws);
+      // Not signed in yet (or already on its way out): left to the normal close path
+      if (n === undefined || ws.readyState !== ws.OPEN) continue;
+      if (n >= ImGateway.MAX_MISSED) {
+        ws.terminate();
+        continue;
+      }
+      this.missed.set(ws, n + 1);
+      try { ws.ping(); } catch { /* closing */ }
+    }
+  }
 
   async handleConnection(ws: WebSocket, req: IncomingMessage) {
     const url = new URL(req.url ?? '', 'http://localhost');
@@ -74,7 +110,12 @@ export class ImGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.opLog.write({ ...net, userId, action: 'ws.connect' });
     await this.registry.register(userId, ws, did || undefined);
 
-    ws.on('message', (raw: Buffer) => this.onFrame(ws, userId, raw));
+    this.missed.set(ws, 0);
+    ws.on('pong', () => this.missed.set(ws, 0));
+    ws.on('message', (raw: Buffer) => {
+      this.missed.set(ws, 0);
+      void this.onFrame(ws, userId, raw);
+    });
   }
 
   async handleDisconnect(ws: WebSocket) {
