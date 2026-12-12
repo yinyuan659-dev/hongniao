@@ -87,7 +87,13 @@ export class IapService {
             throw e;
           }
         },
+        has: async (userId, refKey) =>
+          !!(await this.prisma.aiLedger.findUnique({ where: { userId_type_refKey: { userId, type: 'topup', refKey } }, select: { id: true } })),
       },
+      // Accounts merged into this one (kyc/recover.service.ts sets user.merged_into). Only read when a purchase's account token
+      // is not the caller's own; a person rarely has more than one, 50 is a safety cap.
+      mergedFrom: async (userId) =>
+        (await this.prisma.user.findMany({ where: { mergedInto: userId }, select: { id: true }, orderBy: { id: 'desc' }, take: 50 })).map((u) => u.id),
       settings: () => this.settings(),
       secret,
     });

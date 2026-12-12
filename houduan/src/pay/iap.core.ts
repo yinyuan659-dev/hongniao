@@ -24,6 +24,12 @@ import {
  * 再交上来时牵豆那一步认得「加过了」、订单那一步补上。
  *
  * 没有退款（用户 2026-12-09 定的）：不接苹果的退款通知，不扣回牵豆。
+ *
+ * Merged accounts (2026-12-12): a purchase carries the token of the account it was bought under. If that account was later
+ * merged into another one (kyc/recover.service.ts mergeConfirm: the new account is voided, its beans move to the old account)
+ * before the purchase was delivered, the App can only hand it in as the surviving account. Such a purchase used to be refused
+ * forever ("not this account's") although it was paid. Now it is credited to the surviving account, exactly once:
+ * if the voided account already got it before the merge (its beans were moved over), it counts as "already credited".
  */
 
 /** 交凭证的结果。HTTP 都是 200；App 只看 finish：true 才告诉苹果「这笔交付完了」（transaction.finish()） */
@@ -78,7 +84,13 @@ export interface IapSettings {
 export interface IapDeps {
   store: IapStore;
   /** 牵豆。同一个 refKey 只加一次；两个请求同时来、第二个撞了唯一键的，也要回 added = false（不能抛错） */
-  wallet: { credit(userId: bigint, micro: number, refKey: string, note: string): Promise<{ added: boolean; balance: string }> };
+  wallet: {
+    credit(userId: bigint, micro: number, refKey: string, note: string): Promise<{ added: boolean; balance: string }>;
+    /** Whether this account's bean ledger already has a top-up with this refKey. Only asked about accounts merged into the caller. */
+    has(userId: bigint, refKey: string): Promise<boolean>;
+  };
+  /** Accounts that were merged into this one (user.merged_into = userId). Empty when there are none. */
+  mergedFrom(userId: bigint): Promise<bigint[]>;
   settings: () => Promise<IapSettings>;
   /** 算「这个账号的编号」用的密钥（从服务器的主密钥派生，不能换：换了以后没交付完的老购买就对不上账号了） */
   secret: string;
@@ -149,34 +161,55 @@ export class IapCore {
       return { ...base, ...seen, state: 'off', reason: 'iap_off', message: '苹果内购暂时没有开放。这笔购买不会丢，开放以后重新打开 App 会自动到账' };
     }
 
-    const c = checkIapTransaction(p, { accountToken: iapAccountToken(userId, this.d.secret), allowSandbox: IapCore.allowSandbox(s, userId) });
+    const allowSandbox = IapCore.allowSandbox(s, userId);
+    let c = checkIapTransaction(p, { accountToken: iapAccountToken(userId, this.d.secret), allowSandbox });
+    // Not bought under this account: maybe under an account that has since been merged into this one.
+    // boughtAs = that account; everything else (refunded, environment, sandbox list of the caller, quantity) is checked the same way.
+    let boughtAs: bigint | null = null;
+    if (c.act === 'reject' && c.code === 'account') {
+      for (const from of await this.d.mergedFrom(userId)) {
+        const again = checkIapTransaction(p, { accountToken: iapAccountToken(from, this.d.secret), allowSandbox });
+        if (again.act === 'reject' && again.code === 'account') continue;
+        c = again;
+        boughtAs = from;
+        break;
+      }
+    }
+    // What the admin log says about it (pay_notify.note)
+    const via = boughtAs === null ? '' : `并入的账号（用户 ${boughtAs}）买的`;
     if (c.act === 'reject') {
-      await keep({ environment: seen.environment, body, verified: true, result: 'rejected', note: c.why });
+      await keep({ environment: seen.environment, body, verified: true, result: 'rejected', note: via ? `${c.why}（${via}）` : c.why });
       this.logger.warn(`内购凭证不给入账（用户 ${who}，交易 ${seen.transactionId}）：${c.why}`);
       return { ...base, ...seen, finish: c.code === 'refunded', reason: REASON[c.code], message: c.why };
     }
 
     const orderNo = iapOrderNo(c.env, c.transactionId);
+    const creditKey = iapCreditKey(c.env, c.transactionId);
     const fen = c.product.fen * c.quantity;
     const micro = c.product.micro * c.quantity;
     const done = { ...base, ...seen, beans: microToBeans(micro) };
     try {
       let order = await this.d.store.orderByNo(orderNo);
-      if (order && order.userId !== userId) {
+      if (order && order.userId !== userId && order.userId !== boughtAs) {
         // 按理不会发生：凭证里的账号编号对得上才走得到这里。真碰上了不入账，留给人看
         await keep({ orderNo, environment: c.env, body, verified: true, result: 'rejected', note: `这笔交易已经记在别的账号上（用户 ${order.userId}）` });
         this.logger.error(`内购交易 ${c.transactionId} 已经记在用户 ${order.userId} 上，用户 ${who} 又来交`);
         return { ...done, beans: '0', reason: 'iap_not_yours', message: '这笔购买不是这个账号的' };
       }
-      const r = await this.d.wallet.credit(userId, micro, iapCreditKey(c.env, c.transactionId), `App Store · ${fenToYuan(fen)} 元${c.env === 'Sandbox' ? '（沙盒）' : ''}`);
-      if (!order) {
-        const now = this.now();
-        order = (await this.d.store.createPaid({
-          orderNo, userId, amount: fen, creditMicro: BigInt(micro), tradeNo: c.transactionId, paidAt: c.purchasedAt ?? now,
-          title: `一线牵 充值 ${microToBeans(micro)} 牵豆`, ip, ua: meta.ua.slice(0, 300),
-        })) ?? (await this.d.store.orderByNo(orderNo));
+      const newOrder = (owner: bigint): IapNewOrder => ({
+        orderNo, userId: owner, amount: fen, creditMicro: BigInt(micro), tradeNo: c.transactionId, paidAt: c.purchasedAt ?? this.now(),
+        title: `一线牵 充值 ${microToBeans(micro)} 牵豆`, ip, ua: meta.ua.slice(0, 300),
+      });
+      // The merged-in account already got this purchase before the merge (order under its name, or beans added and the order
+      // lost half-way). Its beans were moved here when merging, so adding them again would pay twice.
+      if (boughtAs !== null && (order?.userId === boughtAs || (await this.d.wallet.has(boughtAs, creditKey)))) {
+        if (!order) await this.d.store.createPaid(newOrder(boughtAs));
+        await keep({ orderNo, environment: c.env, body, verified: true, result: 'dup', note: `${via}，并号以前已经入过账` });
+        return { ...done, state: 'dup', finish: true, message: '这笔购买已经到过账了' };
       }
-      await keep({ orderNo, environment: c.env, body, verified: true, result: r.added ? 'credited' : 'dup', note: '' });
+      const r = await this.d.wallet.credit(userId, micro, creditKey, `App Store · ${fenToYuan(fen)} 元${c.env === 'Sandbox' ? '（沙盒）' : ''}`);
+      if (!order) order = (await this.d.store.createPaid(newOrder(userId))) ?? (await this.d.store.orderByNo(orderNo));
+      await keep({ orderNo, environment: c.env, body, verified: true, result: r.added ? 'credited' : 'dup', note: via });
       return r.added
         ? { ...done, state: 'credited', finish: true, balance: r.balance, message: `到账 ${done.beans} 牵豆` }
         : { ...done, state: 'dup', finish: true, balance: r.balance, message: '这笔购买已经到过账了' };

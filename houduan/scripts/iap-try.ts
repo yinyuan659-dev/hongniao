@@ -2,6 +2,7 @@
  * 本机不联网、不连数据库，核对 iPhone 内购的规矩（src/pay/iap.rules.ts）和交凭证入账的整段流程（src/pay/iap.core.ts）：
  * 商品和到账多少、每个账号的编号、苹果签名的凭证怎么验、验过的交易能不能入账；
  * 开关、同一笔只入一次（重复交、同时交、中途断了再交）、别人的凭证、沙盒名单、被退过款的。（没有退款：充了就不退，不接苹果的退款通知。）
+ * 并号以前买的、并号以后才交上来的（2026-12-12）：入到并进去的那个账号上，只入一次。
  * 凭证是 deploy/iap_fixture.py 用一条假的证书链签的（先跑它：python deploy/iap_fixture.py）。
  * 真的苹果凭证只有 App 里真买一次才拿得到——那要等 Mac 那边把购买做出来，在沙盒里测。
  * 这里测不到的（要在服务器上测）：真的数据库里两个请求同时进来（靠 pay_order.order_no 和 ai_ledger 的唯一键挡）。
@@ -126,15 +127,18 @@ class FakeWallet {
     }
     return { added, balance: ((this.micro.get(u) ?? 0) / MICRO).toFixed(2) };
   }
+  async has(userId: bigint, refKey: string) { return this.ledger.some((l) => l.userId === userId.toString() && l.refKey === refKey); }
   beans(userId: bigint) { return (this.micro.get(userId.toString()) ?? 0) / MICRO; }
 }
+/** Nobody was merged into anybody */
+const noMerge = async () => [] as bigint[];
 
 async function flow() {
   console.log('五、交凭证入账的整段流程（假数据库、假钱包）');
   const store = new FakeStore();
   const wallet = new FakeWallet();
   const set: IapSettings = { on: false, sandboxAll: false, sandboxUsers: [] };
-  const core = new IapCore({ store, wallet, settings: async () => ({ ...set, sandboxUsers: [...set.sandboxUsers] }), secret: F.secret, roots: [F.root] });
+  const core = new IapCore({ store, wallet, settings: async () => ({ ...set, sandboxUsers: [...set.sandboxUsers] }), secret: F.secret, roots: [F.root], mergedFrom: noMerge });
   const meta = { ip: '1.2.3.4', ua: 'PeiwanApp/iOS test' };
   const fin = (name: string, user = USER) => core.finish(user, C[name], meta);
 
@@ -227,7 +231,7 @@ async function flow() {
   // 加完牵豆、建订单之前断了
   const store2 = new FakeStore();
   const wallet2 = new FakeWallet();
-  const core2 = new IapCore({ store: store2, wallet: wallet2, settings: async () => ({ on: true, sandboxAll: false, sandboxUsers: [] }), secret: F.secret, roots: [F.root] });
+  const core2 = new IapCore({ store: store2, wallet: wallet2, settings: async () => ({ on: true, sandboxAll: false, sandboxUsers: [] }), secret: F.secret, roots: [F.root], mergedFrom: noMerge });
   store2.failCreate = 1;
   let threw = '';
   try { await core2.finish(USER, C.good, meta); } catch (e) { threw = String((e as Error).message); }
@@ -235,10 +239,90 @@ async function flow() {
   const again = await core2.finish(USER, C.good, meta);
   ok(again.state === 'dup' && again.finish === true && wallet2.beans(USER) === 5 && store2.orders.length === 1 && store2.orders[0].orderNo === 'AP2000000812345678', '下次打开 App 苹果把这笔再给一遍、再交上来：牵豆不再加，订单补上了，finish = true', again);
 
+  await merged(meta);
+
   // 线上的认法
-  const real = new IapCore({ store: new FakeStore(), wallet: new FakeWallet(), settings: async () => ({ on: true, sandboxAll: true, sandboxUsers: [] }), secret: F.secret });
+  const real = new IapCore({ store: new FakeStore(), wallet: new FakeWallet(), settings: async () => ({ on: true, sandboxAll: true, sandboxUsers: [] }), secret: F.secret, mergedFrom: async () => [USER, 1002n] });
   const realAll = await Promise.all(Object.values(C).map((j) => real.finish(USER, j, meta)));
   ok(realAll.every((r) => r.state === 'rejected' && r.reason === 'iap_bad' && !r.finish), `**线上的认法（只认苹果的根证书）下，这 ${realAll.length} 张假凭证交上来一张都入不了账**（就算开关开着、沙盒全开）`);
+}
+
+// ---------- Merged accounts: the fixtures are bought as USER; USER is later merged into OLD and OLD hands them in ----------
+
+async function merged(meta: { ip: string; ua: string }) {
+  console.log('五之二、并号以前买的、并号以后才交上来（假数据库、假钱包）');
+  const OLD = 7007n;
+  const via = `并入的账号（用户 ${USER}）买的`;
+  /** A fresh world where `from` are the accounts merged into OLD */
+  const mk = (from: bigint[], opt: { on?: boolean; sandboxUsers?: string[] } = {}) => {
+    const st = new FakeStore();
+    const wl = new FakeWallet();
+    const cr = new IapCore({
+      store: st, wallet: wl, settings: async () => ({ on: opt.on ?? true, sandboxAll: false, sandboxUsers: opt.sandboxUsers ?? [] }), secret: F.secret, roots: [F.root],
+      mergedFrom: async (u) => (u === OLD ? from : []),
+    });
+    return { st, wl, cr };
+  };
+
+  {
+    const { st, wl, cr } = mk([]);
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(r.state === 'rejected' && r.reason === 'iap_not_yours' && r.finish === false && wl.beans(OLD) === 0 && st.orders.length === 0, '没并过号：别的账号买的凭证照旧不认，finish = false', r);
+  }
+  {
+    const { st, wl, cr } = mk([USER]);
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(r.state === 'credited' && r.finish === true && r.reason === '' && r.beans === '5' && r.balance === '5.00' && wl.beans(OLD) === 5 && wl.beans(USER) === 0,
+      '新号买的、没交付就并进了老账号，老账号来交 → 入到老账号上 5 牵豆，finish = true', r);
+    ok(st.orders.length === 1 && st.orders[0].userId === OLD && st.orders[0].orderNo === 'AP2000000812345678' && wl.ledger.length === 1 && wl.ledger[0].userId === String(OLD) && wl.ledger[0].refKey === 'iap:2000000812345678'
+      && st.lastNotify().result === 'credited' && st.lastNotify().note === via, '　订单、流水都记在老账号上；留底里写着是并入的哪个账号买的', [st.orders[0]?.orderNo, wl.ledger[0], st.lastNotify().note]);
+    const again = await cr.finish(OLD, C.good, meta);
+    ok(again.state === 'dup' && again.finish === true && again.balance === '5.00' && wl.beans(OLD) === 5 && st.orders.length === 1 && wl.ledger.length === 1, '　同一张再交：不再加，finish = true', again);
+    const both = await Promise.all([cr.finish(OLD, C.good10, meta), cr.finish(OLD, C.good10, meta), cr.finish(OLD, C.good10, meta)]);
+    ok(both.filter((x) => x.state === 'credited').length === 1 && both.every((x) => x.finish) && wl.beans(OLD) === 15 && st.orders.length === 2, '　三个请求同时交另一笔 10 元的：只入一次', both.map((x) => x.state));
+    const stranger = await cr.finish(8008n, C.good, meta);
+    ok(stranger.state === 'rejected' && stranger.reason === 'iap_not_yours' && stranger.finish === false && wl.beans(8008n) === 0, '　不相干的第三个账号拿这张来交 → 还是不认', stranger);
+    const nobody = await cr.finish(OLD, C.otherAccount, meta);
+    ok(nobody.state === 'rejected' && nobody.reason === 'iap_not_yours' && nobody.finish === false && wl.beans(OLD) === 15, '　凭证上的账号编号既不是老账号、也不是并进来的号 → 不认', nobody);
+    const rf = await cr.finish(OLD, C.refunded, meta);
+    ok(rf.reason === 'iap_refunded' && rf.finish === true && wl.beans(OLD) === 15, '　并进来的号买的、已经被苹果退款的 → 不入账，finish = true', rf);
+    const sb = await cr.finish(OLD, C.sandbox, meta);
+    ok(sb.reason === 'iap_sandbox' && sb.finish === false && wl.beans(OLD) === 15 && st.lastNotify().note === `这是测试环境里的购买，不能入账（${via}）`, '　并进来的号在沙盒里买的、老账号不在沙盒名单里 → 不入账，finish = false', [sb, st.lastNotify().note]);
+  }
+  {
+    const { st, wl, cr } = mk([USER], { sandboxUsers: [String(OLD)] });
+    const r = await cr.finish(OLD, C.sandbox, meta);
+    ok(r.state === 'credited' && wl.beans(OLD) === 5 && st.orders[0].orderNo === 'AS2000000899990001' && st.orders[0].userId === OLD, '　老账号在沙盒名单里：并进来的号在沙盒里买的 → 入到老账号上（看的是老账号在不在名单里）', r);
+  }
+  {
+    const { st, wl, cr } = mk([9001n, USER, 9002n]);
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(r.state === 'credited' && wl.beans(OLD) === 5 && st.lastNotify().note === via, '并进来过好几个号：认得出是其中哪一个买的', [r, st.lastNotify().note]);
+  }
+  {
+    // USER handed it in (and got the beans) before merging; the merge moved USER's beans to OLD
+    const { st, wl, cr } = mk([USER]);
+    const first = await cr.finish(USER, C.good, meta);
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(first.state === 'credited' && wl.beans(USER) === 5 && r.state === 'dup' && r.finish === true && r.beans === '5' && r.balance === null && wl.beans(OLD) === 0 && st.orders.length === 1 && st.orders[0].userId === USER && wl.ledger.length === 1
+      && st.lastNotify().result === 'dup' && st.lastNotify().note === `${via}，并号以前已经入过账`,
+    '并号以前新号已经入过这一笔（牵豆并号时转过去了）、并号以后老账号又来交 → 不再加，finish = true', [r, st.lastNotify()]);
+  }
+  {
+    // USER got the beans but the order was lost half-way, then USER was merged
+    const { st, wl, cr } = mk([USER]);
+    st.failCreate = 1;
+    let threw = '';
+    try { await cr.finish(USER, C.good, meta); } catch (e) { threw = String((e as Error).message); }
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(threw === '数据库断了' && wl.beans(USER) === 5 && r.state === 'dup' && r.finish === true && wl.beans(OLD) === 0 && wl.ledger.length === 1 && st.orders.length === 1 && st.orders[0].userId === USER && st.orders[0].orderNo === 'AP2000000812345678',
+      '并号以前新号加完牵豆、订单没建上，并号以后老账号来交 → 不再加，订单补上（记在当时买的那个号上），finish = true', [threw, r]);
+  }
+  {
+    const { st, wl, cr } = mk([USER], { on: false });
+    const r = await cr.finish(OLD, C.good, meta);
+    ok(r.state === 'off' && r.finish === false && wl.beans(OLD) === 0 && st.orders.length === 0, '开关关着：并进来的号买的也一样不入账，finish = false', r);
+  }
 }
 
 // ---------- 六、接数据库的那一层和后台的设置（iap.service.ts），用一个假的 Prisma ----------
@@ -255,7 +339,11 @@ function fakePrisma() {
       { id: 2002n, shortId: '100002', nickname: '测试·小周', avatar: '' },
       // 这个人的用户 id 正好是 6 位数字，而且和上面那位的 6 位短号一样：加名单时不能认错人
       { id: 100002n, shortId: '300003', nickname: '用户 id 是 6 位的人', avatar: '' },
-    ],
+      // Two accounts that were merged into user 1001
+      { id: 3003n, shortId: '100003', nickname: '并掉的号 A', avatar: '', mergedInto: 1001n },
+      { id: 3004n, shortId: '100004', nickname: '并掉的号 B', avatar: '', mergedInto: 1001n },
+    ] as { id: bigint; shortId: string; nickname: string; avatar: string; mergedInto?: bigint }[],
+    ledger: [{ userId: 3003n, type: 'topup', refKey: 'iap:55' }, { userId: 3003n, type: 'usage', refKey: 'iap:66' }],
   };
   const prisma = {
     payOrder: {
@@ -277,7 +365,14 @@ function fakePrisma() {
     },
     user: {
       findUnique: async ({ where }: { where: { shortId?: string; id?: bigint } }) => db.users.find((u) => (where.shortId !== undefined ? u.shortId === where.shortId : u.id === where.id)) ?? null,
-      findMany: async ({ where }: { where: { id: { in: bigint[] } } }) => db.users.filter((u) => where.id.in.includes(u.id)),
+      findMany: async ({ where }: { where: { id?: { in: bigint[] }; mergedInto?: bigint } }) =>
+        (where.mergedInto !== undefined ? db.users.filter((u) => u.mergedInto === where.mergedInto).sort((a, b) => Number(b.id - a.id)) : db.users.filter((u) => where.id!.in.includes(u.id))),
+    },
+    aiLedger: {
+      findUnique: async ({ where }: { where: { userId_type_refKey: { userId: bigint; type: string; refKey: string } } }) => {
+        const k = where.userId_type_refKey;
+        return db.ledger.find((l) => l.userId === k.userId && l.type === k.type && l.refKey === k.refKey) ?? null;
+      },
     },
   };
   return { db, prisma };
@@ -320,7 +415,7 @@ async function service() {
 
   // 真的那一层数据库动作 + 假凭证（认假链的根）
   const store = new PrismaIapStore(prisma as any);
-  const core = new IapCore({ store, wallet, settings: () => svc.settings(), secret: F.secret, roots: [F.root] });
+  const core = new IapCore({ store, wallet, settings: () => svc.settings(), secret: F.secret, roots: [F.root], mergedFrom: noMerge });
   const meta = { ip: '9.9.9.9', ua: 'x'.repeat(400) };
   const r1 = await core.finish(USER, C.good, meta);
   const o = db.orders[0] as Record<string, unknown>;
@@ -352,6 +447,13 @@ async function service() {
   const svc3 = new IapService(prisma as any, broken as any, { get: () => MASTER } as any);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ok((await thrown(() => (svc3.core as any).d.wallet.credit(USER, 5 * MICRO, 'iap:1', 'x'))) === '数据库连不上', '别的错照样抛出去（App 收到的是出错，不会告诉苹果「交付完了」）');
+
+  // Merged accounts: what the real layer reads from the database
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const deps = (svc.core as any).d as { mergedFrom(u: bigint): Promise<bigint[]>; wallet: { has(u: bigint, k: string): Promise<boolean> } };
+  ok((await deps.mergedFrom(1001n)).join(',') === '3004,3003' && (await deps.mergedFrom(2002n)).length === 0 && (await deps.mergedFrom(3003n)).length === 0, '并进某个账号的那些号：按 user.merged_into 找（1001 有两个，别人没有）');
+  ok((await deps.wallet.has(3003n, 'iap:55')) === true && (await deps.wallet.has(3003n, 'iap:66')) === false && (await deps.wallet.has(3004n, 'iap:55')) === false && (await deps.wallet.has(3003n, 'iap:77')) === false,
+    '某个账号入没入过某一笔：只看进账流水（type = topup）里那个账号、那个键');
 }
 
 void flow().then(service).then(() => {
