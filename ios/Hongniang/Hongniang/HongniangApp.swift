@@ -207,6 +207,8 @@ struct RootView: View {
         // 登录身份换了（刷脸找回成功、并号进了原来的账号、本机被移除）：断开聊天连接，回启动页重新进入一次
         .onReceive(NotificationCenter.default.publisher(for: .hnSessionChanged)) { _ in
             WsClient.shared.close()
+            // Purchases are handed over again once the new identity has entered (they carry the account they were bought for)
+            IapCenter.shared.stop()
             showDevices = false
             state.user = nil
             state.stage = .boot
@@ -237,6 +239,8 @@ struct RootView: View {
                 MatchCenter.shared.start()
                 // 登录设备相关的实时消息（新设备登录、本机被移除）
                 DeviceCenter.shared.start()
+                // In-app purchases: hand over transactions left undelivered, then keep listening (IapCenter.swift)
+                IapCenter.shared.start()
             }
         }
         .onChange(of: scenePhase) { phase in

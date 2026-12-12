@@ -9,10 +9,12 @@
 /* Begin PBXBuildFile section */
 		2C0F51AC302C0B5D00BEC903 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 2C0F51AB302C0B5D00BEC902 /* WebRTC */; };
 		2C0F51B2302C0B5D00BEC909 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = 2C0F51B1302C0B5D00BEC908 /* Lottie */; };
+		2C0F51C2302C0B5D00BEC9A1 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2C0F51C1302C0B5D00BEC9A0 /* StoreKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		2C0F5136302C0B5C00BEC97F /* Hongniang.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hongniang.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2C0F51C1302C0B5D00BEC9A0 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -30,6 +32,7 @@
 			files = (
 				2C0F51AC302C0B5D00BEC903 /* WebRTC in Frameworks */,
 				2C0F51B2302C0B5D00BEC909 /* Lottie in Frameworks */,
+				2C0F51C2302C0B5D00BEC9A1 /* StoreKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -40,8 +43,17 @@
 			isa = PBXGroup;
 			children = (
 				2C0F5138302C0B5C00BEC97F /* Hongniang */,
+				2C0F51C0302C0B5D00BEC99F /* Frameworks */,
 				2C0F5137302C0B5C00BEC97F /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		2C0F51C0302C0B5D00BEC99F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				2C0F51C1302C0B5D00BEC9A0 /* StoreKit.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 		2C0F5137302C0B5C00BEC97F /* Products */ = {

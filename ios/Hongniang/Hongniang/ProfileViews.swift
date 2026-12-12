@@ -52,6 +52,12 @@ struct MeView: View {
                         if let d: DeviceListBrief = try? await Api.request("/devices") { deviceCount = d.devices?.count }
                     }
                 }
+                // An App Store purchase was credited (also ones delivered late, see IapCenter.swift): fetch the balance again
+                .onReceive(NotificationCenter.default.publisher(for: .hnBeansCredited)) { _ in
+                    Task {
+                        if let w: AiWalletBrief = try? await Api.request("/ai-wallet") { aiBalance = w.balance }
+                    }
+                }
         }
         .task {
             // 平台把我设成领队 / 取消领队：服务器推 { op: 'trip', data: { event: 'leader', on } }，「领队后台」那一行当场出现 / 消失

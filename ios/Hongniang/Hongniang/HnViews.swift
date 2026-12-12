@@ -361,9 +361,16 @@ private struct HnWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "peiwan")
         // 标记：网页据此知道这是 AI 红娘的内嵌网页容器，可以用 hn 这组动作（大厅的容器没有这个标记）
         // __hnMap：这一版认识 openMap（相亲活动的「看地图」→ 苹果地图）。从群聊页的活动卡、消息页的活动提醒进的活动详情就是开在这种容器里
-        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;window.__hnMap=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // __hnIap: this container handles in-app purchase messages (type = iap, see IapCenter.swift). The top-up page /ai-fee/topup opens in here.
+        // The hall container (HallViews.swift) does not inject it, so the top-up page stays in its old form there.
+        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;window.__hnMap=true;" + IapBridge.userScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addUserScript(GameLog.consoleForwardScript)
+        #if DEBUG
+        config.userContentController.addUserScript(IapBridge.debugVisibilityScript)
+        #endif
         let web = WKWebView(frame: .zero, configuration: config)
+        // Lets IapCenter tell this page about purchases credited outside of it (kind = credited)
+        IapCenter.shared.register(web)
         web.isOpaque = false
         web.backgroundColor = UIColor(HnTheme.cream)
         web.scrollView.backgroundColor = UIColor(HnTheme.cream)
@@ -463,6 +470,14 @@ private struct HnWebView: UIViewRepresentable {
             case "openMap":
                 // 相亲活动的「看地图」：开苹果自带的地图（见 GroupViews.swift 的 handleOpenMapMessage）
                 handleOpenMapMessage(body)
+            case "iap":
+                // In-app purchase: products / buy. Only our own page in the main frame may ask
+                // (this container also shows third-party pages, e.g. the face verification page).
+                guard message.frameInfo.isMainFrame, let web = message.webView, Api.isOwnWebUrl(web.url) else {
+                    GameLog.log("hn: iap message ignored (not our page)")
+                    return
+                }
+                Task { @MainActor in IapCenter.shared.handle(body, from: web) }
             default:
                 return
             }
