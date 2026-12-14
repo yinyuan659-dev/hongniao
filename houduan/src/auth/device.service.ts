@@ -77,7 +77,7 @@ export class DeviceService {
   }
 
   /** 把一台设备挂到账号上（注册 / 刷脸找回 / 并号）。超过上限时顶掉最久没用的，返回被顶掉的设备行 id */
-  async attach(userId: bigint, deviceId: string, via: 'register' | 'recover' | 'merge', label = ''): Promise<{ did: bigint; kicked: bigint[] }> {
+  async attach(userId: bigint, deviceId: string, via: 'register' | 'recover' | 'merge' | 'account', label = ''): Promise<{ did: bigint; kicked: bigint[] }> {
     await this.ensureOriginal(userId);
     const now = new Date();
     const data = { userId, kind: deviceKind(deviceId), label: label.slice(0, 30), via, revokedAt: null, createdAt: now, lastSeenAt: now };
@@ -117,10 +117,24 @@ export class DeviceService {
     return row.id;
   }
 
-  /** 上次用这台设备之后，有哪些新设备通过刷脸挂到了这个账号上（打开 App 时提醒一次） */
+  /**
+   * The platform removes one device of an account (back office → user list → 操作 → 登录设备). Unlike remove() there is no
+   * "the one in use" to protect: it may be the account's last device. That device is logged out at once and its device id is
+   * free again, so the phone shows the sign-up page next time (register / face recovery / account number).
+   * Returns the removed row and how many devices the account has left.
+   */
+  async adminRemove(userId: bigint, id: bigint): Promise<{ row: UserDevice; left: number }> {
+    const row = await this.prisma.userDevice.findUnique({ where: { id } });
+    if (!row || row.userId !== userId || row.revokedAt) throw new NotFoundException('设备不存在，或者已经移除了');
+    await this.revokeRow(row);
+    const left = await this.prisma.userDevice.count({ where: { userId, revokedAt: null } });
+    return { row, left };
+  }
+
+  /** 上次用这台设备之后，有哪些新设备通过刷脸（或者用 11 位账号登录）挂到了这个账号上（打开 App 时提醒一次） */
   async newSince(userId: bigint, did: bigint, since: Date) {
     const rows = await this.prisma.userDevice.findMany({
-      where: { userId, revokedAt: null, id: { not: did }, via: { in: ['recover', 'merge'] }, createdAt: { gt: since } },
+      where: { userId, revokedAt: null, id: { not: did }, via: { in: ['recover', 'merge', 'account'] }, createdAt: { gt: since } },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((r) => ({ id: r.id.toString(), kind: r.kind, label: r.label, at: r.createdAt }));

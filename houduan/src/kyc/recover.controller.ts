@@ -19,6 +19,8 @@ export class RecoverController {
   /**
    * 找回第一步（不用登录）：{ deviceId, name, idNo, metaInfo? }。
    * 先查这张身份证有没有认证过的账号：没有 → { found: false }；有 → 发起刷脸，返回 { found: true, certifyId, url, provider }。
+   * The account does not hold the fee of a face check → no check is started: { found: true, needPay: true, feeBeans, payYuan, ticket }
+   * (ticket: pay it at /#/pay/go?t=<ticket>&y=<payYuan>; '' = topping up is off right now), then start again.
    */
   @Post('recover/start')
   @Throttle(10, 600)

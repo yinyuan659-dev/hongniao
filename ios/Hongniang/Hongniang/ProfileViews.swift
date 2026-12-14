@@ -219,6 +219,18 @@ struct MeView: View {
                     navRow("checkmark.shield.fill", .orange, "真人认证", value: "未完成", dot: true, route: .web("/kyc?next=/me"), first: true)
                 }
                 navRow("lock.fill", .blue, "登录设备", value: deviceCount.map { "\($0) 台" }, route: .web("/devices"), first: !needKyc)
+                // The 11-digit account number of this account. Tap = copy.
+                if let no = u.accountNo, !no.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = no
+                        toastMsg = "账号已复制"
+                    } label: {
+                        cell("number", .gray, "我的账号") {
+                            Text(no).font(.system(size: 15).monospacedDigit()).foregroundStyle(Theme.textSub)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             // 专属邀请网页（链接 + 二维码）：女生发给男生 / 男生发给女生，下载后自动归因到我
             meGroup(t("me.group.tools")) {

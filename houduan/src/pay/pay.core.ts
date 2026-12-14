@@ -110,12 +110,13 @@ export class PayCore {
    * yuan 只认固定的几档；channel 是电脑网站支付还是手机网站支付；meta 是从哪来的（留底）。
    * 同一个人、同金额、同通道、还剩 3 分钟以上没到期的单接着用（用户点了付款又退回来再点，不会攒一堆单）。
    */
-  async createTopup(userId: bigint, yuan: number, channel: string, meta: { ip: string; ua: string; client: string }): Promise<{ orderNo: string; url: string; amount: string; expireAt: Date }> {
+  /** amounts: which amounts may be paid. The usual tiers unless the caller holds a ticket for one exact amount (pay-ticket.ts, "recover"). */
+  async createTopup(userId: bigint, yuan: number, channel: string, meta: { ip: string; ua: string; client: string }, amounts: number[] = TOPUP_AMOUNTS): Promise<{ orderNo: string; url: string; amount: string; expireAt: Date }> {
     const alipay = this.d.alipay();
     if (!alipay || !(await this.d.topupOn())) throw off();
     // iPhone 的 App 里只能用苹果内购：页面上本来就没有入口，这里再拦一道
     if (meta.client === 'ios_app' || isIosApp(meta.ua)) throw new ForbiddenException('这里不能充值');
-    if (!TOPUP_AMOUNTS.includes(yuan)) throw new BadRequestException('充值金额不对');
+    if (!Number.isInteger(yuan) || yuan < 1 || !amounts.includes(yuan)) throw new BadRequestException('充值金额不对');
     if (!PAY_CHANNELS.includes(channel as PayChannel)) throw new BadRequestException('付款方式不对');
     const amount = yuan * 100;
     const now = this.now();

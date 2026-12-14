@@ -4,6 +4,9 @@ import Security
 struct UserProfile: Codable {
     let id: String
     var shortId: String?
+    /// The 11-digit account number (made by the server at registration; only sent for one's own account). An account an
+    /// administrator put on the list can be logged into with it from the register screen (see RegisterView.swift).
+    var accountNo: String?
     var nickname: String
     var avatar: String
     let gender: Int

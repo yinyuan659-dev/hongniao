@@ -17,6 +17,12 @@ struct RegisterView: View {
     @State private var agreementIsPrivacy = false
     /// 刷脸找回（网页）
     @State private var showRecover = false
+    /// Log in with the 11-digit account number (server: houduan/src/auth/account-login.rules.ts). The entry is always here and
+    /// the same for everybody; the server only lets in accounts an administrator put on its list.
+    @State private var showAccountLogin = false
+    @State private var accountNo = ""
+    @State private var accountError = ""
+    @State private var accountBusy = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -121,6 +127,14 @@ struct RegisterView: View {
             }
             .buttonStyle(.plain)
 
+            Button { accountNo = ""; accountError = ""; showAccountLogin = true } label: {
+                Text("已有账号？输入账号登录")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+
             Text(t("register.noPasswordIos"))
                 .font(.caption)
                 .foregroundStyle(Theme.textSub)
@@ -163,6 +177,39 @@ struct RegisterView: View {
                 HnWebPage(route: "/recover?dev=\(Api.deviceId)")
             }
             .environmentObject(state)
+        }
+        .sheet(isPresented: $showAccountLogin) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("输入账号登录").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("账号是 11 位数字，在原来那台手机的「我的 → 账号与安全」里能看到。")
+                    .font(.caption).foregroundStyle(Theme.textSub).lineSpacing(3)
+                TextField("", text: $accountNo, prompt: Text("11 位账号").foregroundColor(Theme.textSub))
+                    .keyboardType(.numberPad)
+                    .padding(13)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bg3))
+                    .foregroundStyle(Theme.text)
+                    .onChange(of: accountNo) { v in
+                        let digits = String(v.filter { $0.isNumber }.prefix(11))
+                        if digits != v { accountNo = digits }
+                    }
+                if !accountError.isEmpty {
+                    Text(accountError).font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                }
+                Button(action: loginWithAccount) {
+                    Text(accountBusy ? "正在登录…" : "登录")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Theme.gold, Theme.gold2], startPoint: .leading, endPoint: .trailing)))
+                        .foregroundStyle(Color.black.opacity(0.85))
+                }
+                .disabled(accountBusy || accountNo.count != 11)
+                .opacity(accountNo.count == 11 ? 1 : 0.5)
+                Spacer(minLength: 0)
+            }
+            .padding(22)
+            .compatDetents(height: 330)
+            .compatSheetBackground(Theme.bg2)
         }
         // 年纪滚轮：底部弹层，取消/确定（与编辑资料一致）
         .sheet(isPresented: $showAgeSheet) {
@@ -210,6 +257,27 @@ struct RegisterView: View {
                         .stroke(gender == value ? Theme.gold : Color(white: 0.2), lineWidth: 1)
                 )
                 .foregroundStyle(gender == value ? Theme.gold : Theme.textSub)
+        }
+    }
+
+    /// POST /api/auth/account { deviceId, account }: on success this phone is attached to that account, exactly like after a face recovery.
+    private func loginWithAccount() {
+        guard accountNo.count == 11, !accountBusy else { return }
+        accountBusy = true
+        accountError = ""
+        Task {
+            do {
+                let resp: EnterResp = try await Api.request("/auth/account", method: "POST", body: ["deviceId": Api.deviceId, "account": accountNo])
+                guard resp.registered, let token = resp.token, let user = resp.user else { throw ApiError(code: 0, msg: "没有登录上，请再试一次") }
+                Api.token = token
+                Api.did = resp.did
+                showAccountLogin = false
+                state.user = user
+                state.stage = .main
+            } catch {
+                accountError = (error as? ApiError)?.msg ?? error.localizedDescription
+            }
+            accountBusy = false
         }
     }
 

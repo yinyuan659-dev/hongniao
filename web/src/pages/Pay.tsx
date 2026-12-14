@@ -19,7 +19,11 @@ interface TicketInfo {
   shortId: string;
   amounts: number[];
   canTopup: boolean;
-  /** topup (default) | thanks: a ticket for a thank-you payment ("谢媒", pages/Marry.tsx) */
+  /**
+   * topup (default) | thanks: a ticket for a thank-you payment ("谢媒", pages/Marry.tsx)
+   * | recover: the beans a face recovery needs (pages/Recover.tsx). One fixed amount; the server tells nothing about the account,
+   *   because whoever holds this ticket has not passed the face check yet.
+   */
   purpose?: string;
   thanks?: { min: number; max: number; quick: number[]; canPay: boolean };
 }
@@ -49,7 +53,11 @@ export function PayGoPage() {
   const env = payEnv();
 
   useEffect(() => {
-    api<TicketInfo>(`/pay/ticket?t=${encodeURIComponent(ticket)}`).then(setInfo).catch((e) => setErr((e as Error).message));
+    api<TicketInfo>(`/pay/ticket?t=${encodeURIComponent(ticket)}`).then((i) => {
+      setInfo(i);
+      // A recover ticket pays one amount only
+      if (i.purpose === 'recover' && i.amounts?.[0]) setAmount(i.amounts[0]);
+    }).catch((e) => setErr((e as Error).message));
   }, [ticket]);
   // 从支付宝按返回键回到这一页时，浏览器会把页面原样恢复（连「正在打开支付宝…」一起）：按钮要恢复成能点的
   useEffect(() => {
@@ -79,11 +87,12 @@ export function PayGoPage() {
 
   const amounts = info?.amounts?.length ? info.amounts : AMOUNTS;
   const isThanks = info?.purpose === 'thanks' && !!info.thanks;
+  const isRecover = info?.purpose === 'recover';
   const th = info?.thanks;
   const thanksOk = !!th && /^\d{1,5}$/.test(thanksYuan) && Number(thanksYuan) >= th.min && Number(thanksYuan) <= th.max;
   return (
     <div className="hn-page">
-      <Head title={isThanks ? '谢媒' : '充值牵豆'} />
+      <Head title={isThanks ? '谢媒' : isRecover ? '找回账号' : '充值牵豆'} />
       <div className="hn-scroll" style={{ paddingBottom: 30 }}>
         {err && (
           <div style={{ padding: '60px 30px 0', textAlign: 'center' }}>
@@ -100,11 +109,18 @@ export function PayGoPage() {
         {!err && info && env !== 'ios_app' && (
           <>
             <div className="hn-pad" style={{ marginTop: 6 }}>
+              {isRecover ? (
+                <div className="hn-glass" data-info="recover-ticket" style={{ padding: '14px 16px' }}>
+                  <div style={{ fontSize: 16, fontWeight: 800 }}>找回账号要用的牵豆</div>
+                  <div className="hn-t2" style={{ marginTop: 6, fontSize: 13, lineHeight: 1.7 }}>刷脸找回要从原来的账号里扣牵豆，那个账号里的不够。这里付的钱充进那个账号，付完回到刚才的页面继续找回。</div>
+                </div>
+              ) : (
               <div className="hn-glass" style={{ padding: '14px 16px' }}>
                 <div className="hn-t3">{isThanks ? '这个账号谢媒' : '充到这个账号'}</div>
                 <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.nickname}</div>
                 <div className="hn-t2 hn-num" style={{ marginTop: 2 }}>ID {info.shortId}{!isThanks && <span className="hn-t3" style={{ marginLeft: 10 }}>1 牵豆 = 1 元</span>}</div>
               </div>
+              )}
             </div>
 
             {(env === 'wechat' || env === 'android_app') ? (
@@ -155,7 +171,7 @@ export function PayGoPage() {
                   </div>
                 </div>
                 <div className="hn-pad" style={{ marginTop: 18 }}><button className="hn-btn" disabled={busy} onClick={pay}>{busy ? '正在打开支付宝…' : `支付宝支付 ¥${amount.toFixed(2)}`}</button></div>
-                <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>付款成功后回到 App，牵豆自动到账。<br />牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期<br />充值后不退款，请按需充值</div>
+                <div className="hn-t3" style={{ textAlign: 'center', marginTop: 10, padding: '0 20px', lineHeight: 1.6 }}>{isRecover ? '付款成功后回到刚才的页面，继续找回账号。' : '付款成功后回到 App，牵豆自动到账。'}<br />牵豆只能在一线牵里使用，不能提现、不能转给别人，不会过期<br />充值后不退款，请按需充值</div>
               </>
             )}
           </>
@@ -210,6 +226,9 @@ export function PayResultPage() {
 
   // 这一单是不是在这个浏览器里、用登录着的网页版下的：是的话可以直接回「我的牵豆」；不是（App、微信里下的，或者支付宝跳回来的是另一个浏览器）就请他回去看
   const mine = last?.no === no && last.via === 'web' && !!getToken();
+  // Paid from the recover page in this same tab (pages/Recover.tsx): offer the way back there
+  const recovering = (() => { try { return sessionStorage.getItem('hn_recover_pay') === '1'; } catch { return false; } })();
+  const backToRecover = () => { try { sessionStorage.removeItem('hn_recover_pay'); } catch { /* nothing to clear */ } nav('/recover', { replace: true }); };
   const waiting = o?.status === 'pending' && tries < MAX_POLL;
 
   // A thank-you payment ("谢媒") comes back to this same page: other words, other way back
@@ -239,7 +258,9 @@ export function PayResultPage() {
           {o && <div className="hn-t3 hn-num" style={{ marginTop: 10 }}>订单号 {o.orderNo}</div>}
         </div>
         <div className="hn-pad" style={{ marginTop: 28 }}>
-          {mine
+          {recovering && !mine
+            ? <button className="hn-btn" data-act="back-to-recover" onClick={backToRecover}>{o?.status === 'paid' ? '继续找回账号' : '回到找回账号'}</button>
+            : mine
             ? <button className="hn-btn" onClick={() => nav(thanks ? '/marry' : '/ai-fee', { replace: true })}>{thanks ? '回去看看' : o?.status === 'paid' ? '看看我的牵豆' : '回到我的牵豆'}</button>
             : <div className="hn-glass" style={{ padding: '13px 16px', fontSize: 13.5, lineHeight: 1.7, textAlign: 'center' }}>{thanks ? '现在可以回到 App（或者刚才的页面）了。' : o?.status === 'paid' ? '现在可以回到 App（或者刚才的页面）了，牵豆会自动刷新。' : '可以回到 App（或者刚才的页面）重新充值。'}</div>}
           {!waiting && o?.status !== 'paid' && no && (

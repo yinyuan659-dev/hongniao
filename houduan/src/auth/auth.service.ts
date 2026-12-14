@@ -1,12 +1,18 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './auth.dto';
-import { browserLabel, DeviceService } from './device.service';
+import { browserLabel, deviceKind, DeviceService } from './device.service';
 import { assertText } from '../common/badwords';
+import { acctLoginVerdict, MAX_ACCT_LOGIN_USERS, parseAcctLoginUsers, randomAccountNo, validAccountNo } from './account-login.rules';
+
+/** sys_setting: the user ids that may be logged into with the account number alone */
+const K_ACCT_LOGIN_USERS = 'acct_login_users';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger('Auth');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -29,7 +35,7 @@ export class AuthService {
       throw new BadRequestException('账号已被封禁');
     }
     const newDevices = await this.devices.newSince(user.id, dev.did, dev.prevSeen);
-    return { registered: true, token: this.sign(user.id, dev.did), did: dev.did.toString(), user: this.toProfile(user), newDevices };
+    return { registered: true, token: this.sign(user.id, dev.did), did: dev.did.toString(), user: this.toProfile(user, true), newDevices };
   }
 
   async register(dto: RegisterDto) {
@@ -38,7 +44,7 @@ export class AuthService {
     if (dev && exists) {
       // 一机一号：已注册直接恢复，不允许二次注册
       if (exists.status !== 0) throw new BadRequestException('账号已被封禁');
-      return { registered: true, token: this.sign(exists.id, dev.did), did: dev.did.toString(), user: this.toProfile(exists), inviter: null };
+      return { registered: true, token: this.sign(exists.id, dev.did), did: dev.did.toString(), user: this.toProfile(exists, true), inviter: null };
     }
     // 昵称过一遍违法有害词、不能冒充平台（见 common/badwords.ts）
     await assertText(this.prisma, 'nickname', dto.nickname);
@@ -49,6 +55,7 @@ export class AuthService {
       data: {
         deviceId: dto.deviceId,
         shortId: await this.genShortId(),
+        accountNo: await this.genAccountNo(),
         nickname: dto.nickname,
         age: dto.age,
         gender: dto.gender,
@@ -57,7 +64,7 @@ export class AuthService {
     });
     const { did } = await this.devices.attach(user.id, dto.deviceId, 'register');
     const inviter = await this.attributeInvite(user, dto.inviteCode).catch(() => null);
-    return { registered: true, token: this.sign(user.id, did), did: did.toString(), user: this.toProfile(user), inviter };
+    return { registered: true, token: this.sign(user.id, did), did: did.toString(), user: this.toProfile(user, true), inviter };
   }
 
   /**
@@ -112,6 +119,74 @@ export class AuthService {
     return this.sign(userId, did);
   }
 
+  /** A fresh 11-digit account number nobody has yet */
+  private async genAccountNo(): Promise<string> {
+    for (let i = 0; i < 20; i++) {
+      const no = randomAccountNo();
+      if (!(await this.prisma.user.findUnique({ where: { accountNo: no }, select: { id: true } }))) return no;
+    }
+    throw new Error('账号生成失败，请重试');
+  }
+
+  private async acctLoginUsers(): Promise<string[]> {
+    return parseAcctLoginUsers((await this.prisma.sysSetting.findUnique({ where: { key: K_ACCT_LOGIN_USERS } }))?.value);
+  }
+
+  /**
+   * Log in with the 11-digit account number (account-login.rules.ts): the device is attached to the account, like a face recovery.
+   * Only for accounts on the administrator's list; everything else gets one and the same refusal.
+   */
+  async accountLogin(deviceId: string, account: unknown, ua = '') {
+    const [user, allowed, dev] = await Promise.all([
+      validAccountNo(account) ? this.prisma.user.findUnique({ where: { accountNo: account } }) : null,
+      this.acctLoginUsers(),
+      this.devices.resolve(deviceId),
+    ]);
+    const owner = dev ? await this.prisma.user.findUnique({ where: { id: dev.userId }, select: { id: true, status: true, mergedInto: true } }) : null;
+    const v = acctLoginVerdict({
+      user: user ? { id: user.id, status: user.status, mergedInto: user.mergedInto } : null,
+      allowed,
+      deviceOwner: owner ? { id: owner.id, working: owner.status === 0 && owner.mergedInto === null } : null,
+    });
+    if (!v.ok) throw new BadRequestException({ message: v.message, reason: v.reason });
+    const { did } = await this.devices.attach(user!.id, deviceId, 'account', deviceKind(deviceId) === 'web' ? browserLabel(ua) : '');
+    this.logger.log(`账号登录: 用户 ${user!.id} 新挂了一台设备（设备行 ${did}）`);
+    return { registered: true, token: this.sign(user!.id, did), did: did.toString(), user: this.toProfile(user, true), newDevices: [] };
+  }
+
+  /** Back office: which accounts may be logged into with the number alone */
+  async adminAcctLogin() {
+    const ids = await this.acctLoginUsers();
+    const users = ids.length
+      ? await this.prisma.user.findMany({ where: { id: { in: ids.map((x) => BigInt(x)) } }, select: { id: true, shortId: true, nickname: true, accountNo: true, status: true } })
+      : [];
+    const map = new Map(users.map((u) => [u.id.toString(), u]));
+    return {
+      users: ids.map((id) => ({ id, shortId: map.get(id)?.shortId ?? '', nickname: map.get(id)?.nickname ?? '（账号不在了）', accountNo: map.get(id)?.accountNo ?? '', status: map.get(id)?.status ?? -1 })),
+      max: MAX_ACCT_LOGIN_USERS,
+    };
+  }
+
+  /** { add?: 6-digit ID, remove?: user id } */
+  async adminSetAcctLogin(body: { add?: unknown; remove?: unknown }) {
+    let ids = await this.acctLoginUsers();
+    if (body?.add !== undefined) {
+      const shortId = String(body.add ?? '').trim();
+      if (!/^\d{6}$/.test(shortId)) throw new BadRequestException('请填账号的 6 位 ID');
+      const u = await this.prisma.user.findUnique({ where: { shortId }, select: { id: true, status: true, mergedInto: true, accountNo: true } });
+      if (!u) throw new BadRequestException(`找不到 ID 是 ${shortId} 的账号`);
+      if (u.status !== 0 || u.mergedInto) throw new BadRequestException('这个账号已经停用了，不能加');
+      if (!u.accountNo) throw new BadRequestException('这个账号还没有 11 位账号');
+      if (!ids.includes(u.id.toString())) {
+        if (ids.length >= MAX_ACCT_LOGIN_USERS) throw new BadRequestException(`名单最多 ${MAX_ACCT_LOGIN_USERS} 个账号`);
+        ids.push(u.id.toString());
+      }
+    }
+    if (body?.remove !== undefined) ids = ids.filter((x) => x !== String(body.remove ?? '').trim());
+    await this.prisma.sysSetting.upsert({ where: { key: K_ACCT_LOGIN_USERS }, create: { key: K_ACCT_LOGIN_USERS, value: ids.join(',') }, update: { value: ids.join(',') } });
+    return this.adminAcctLogin();
+  }
+
   /** 生成唯一 6 位数字短号（100000-999999） */
   private async genShortId(): Promise<string> {
     for (let i = 0; i < 20; i++) {
@@ -122,10 +197,15 @@ export class AuthService {
     throw new Error('短号生成失败，请重试');
   }
 
-  toProfile(u: any) {
+  /**
+   * own = this profile goes to the account's own device (enter, register, log in, "me"). Only then does it carry the 11-digit
+   * account number: on the administrator's list the number alone opens the account, so nobody else may ever be sent it.
+   */
+  toProfile(u: any, own = false) {
     return {
       id: u.id,
       shortId: u.shortId,
+      ...(own ? { accountNo: u.accountNo ?? '' } : {}),
       nickname: u.nickname,
       avatar: u.avatar,
       gender: u.gender,

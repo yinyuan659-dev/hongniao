@@ -15,6 +15,7 @@ interface PayCfg { topupOn: boolean; alipayReady: boolean; alipayWhy: string; ap
  * iPhone 内购（2026-12-11，后端 houduan/src/pay/iap.service.ts）：总开关、能用沙盒入账的账号、送审时临时用的「沙盒给所有账号入账」。
  * 沙盒 = 不花真钱的测试购买。这几样改了马上生效。
  */
+interface AcctLogin { users: { id: string; shortId: string; nickname: string; accountNo: string; status: number }[]; max: number }
 interface IapCfg {
   on: boolean; sandboxAll: boolean; sandboxUsers: { id: string; shortId: string; nickname: string }[]; maxSandboxUsers: number;
   bundleId: string; products: { id: string; yuan: number; beans: string }[];
@@ -60,6 +61,18 @@ export function SettingsPage() {
     try { pay.setData(await put('/pay/config', { topupOn: on })); toast(on ? '已打开，最多 30 秒生效' : '已关掉，最多 30 秒生效'); } catch (e) { fail(e); }
   };
   /** feeBeans: what one real-person verification costs ("2"); missing on a server older than 2026-12-14 */
+  /** Accounts that can be logged into from a new device with the 11-digit account number alone (houduan/src/auth/account-login.rules.ts) */
+  const acct = useLoad(() => get<AcctLogin>('/account-login'), []);
+  const addAcct = async () => {
+    const v = await askText('让一个账号能用 11 位账号登录', { body: '填这个账号的 6 位 ID。加进来以后，任何人在登录界面输入它的 11 位账号就能进这个账号（没有密码）。只给专门用来演示、送审的号加，不要加真人在用的号。', placeholder: '6 位 ID' });
+    if (v === null) return;
+    if (!/^\d{6}$/.test(v.trim())) return toast('填 6 位 ID', true);
+    try { acct.setData(await put('/account-login', { add: v.trim() })); toast('加上了，马上生效'); } catch (e) { fail(e); }
+  };
+  const removeAcct = async (u: { id: string; nickname: string; shortId: string }) => {
+    if (!(await confirmBox(`把 ${u.nickname}（${u.shortId || u.id}）拿出名单？`, '拿掉以后，新设备不能再用 11 位账号登录它。已经登录着的设备不受影响，要让它们退出，到这个号的「登录设备」里移除。', { ok: '拿掉' }))) return;
+    try { acct.setData(await put('/account-login', { remove: u.id })); toast('拿掉了'); } catch (e) { fail(e); }
+  };
   const kyc = useLoad(() => get<{ required: boolean; feeBeans?: string }>('/kyc/config'), []);
   const match = useLoad(() => get<Match>('/match/config'), []);
   const fee = useLoad(() => get<{ videoPerMin: string }>('/call/fee'), []);
@@ -127,6 +140,24 @@ export function SettingsPage() {
                     : <p>{pay.data ? `没配好，充值开不了：${pay.data.alipayWhy}` : '…'}</p>}
                 </div>
                 {pay.data && <span className={'tag ' + (pay.data.alipayReady ? 'green' : 'red')}>{pay.data.alipayReady ? '已就绪' : '没配好'}</span>}
+              </div>
+            </div>
+          </div>
+          <div className="card" data-info="acct-login">
+            <div className="card-hd">用 11 位账号登录<small>给应用商店审核的演示账号用</small></div>
+            <div className="card-bd rows">
+              <div className="row">
+                <div>
+                  <b>能用账号登录的号</b>
+                  <p>每个账号注册时都有一个 11 位账号（「我的 → 账号与安全」里看得到）。登录界面上的「输入账号登录」只对这里列的号有效：<b>没有密码，知道账号就能进</b>，所以只加专门演示、送审用的号。送审时把审核用的号加进来，过审以后拿掉。名单是空的时候，谁也不能用账号登录。最多 {acct.data?.max ?? 20} 个。</p>
+                  <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {(acct.data?.users ?? []).map((u) => (
+                      <span key={u.id} className="tag blue" data-acct={u.shortId || u.id} style={{ cursor: 'pointer', marginLeft: 0 }} title="点一下拿出名单" onClick={() => removeAcct(u)}>{u.nickname}（{u.shortId || `用户 ${u.id}`}）· 账号 {u.accountNo || '—'}{u.status !== 0 ? ' · 已停用' : ''} ✕</span>
+                    ))}
+                    {acct.data && acct.data.users.length === 0 && <span className="muted">名单是空的：现在谁也不能用账号登录</span>}
+                  </div>
+                </div>
+                <button className="btn ghost sm" onClick={addAcct}>加一个</button>
               </div>
             </div>
           </div>
@@ -232,7 +263,7 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
-      <Status loading={false} error={kyc.error || pay.error || iap.error || match.error || fee.error || trip.error || call.error} empty={false} />
+      <Status loading={false} error={kyc.error || acct.error || pay.error || iap.error || match.error || fee.error || trip.error || call.error} empty={false} />
     </Page>
   );
 }

@@ -45,7 +45,9 @@ export class AdminService {
    * 不带身份证号的摘要（idHash）和旧的证号、姓名两列。
    */
   async listUsers(keyword: string | undefined, cat: string | undefined, page: number, size: number) {
-    const base = keyword ? { OR: [{ nickname: { contains: keyword } }, { shortId: keyword }] } : {};
+    // Also by the 11-digit account number and by a device id (exact): "whose phone is this"
+    const byDevice = keyword && keyword.length >= 8 ? (await this.prisma.userDevice.findMany({ where: { deviceId: keyword }, select: { userId: true } })).map((d) => d.userId) : [];
+    const base = keyword ? { OR: [{ nickname: { contains: keyword } }, { shortId: keyword }, { accountNo: keyword }, { deviceId: keyword }, ...(byDevice.length ? [{ id: { in: byDevice } }] : [])] } : {};
     const CATS: Record<string, object> = {
       normal: { status: 0 },
       male: { status: 0, gender: 1 },
@@ -70,11 +72,15 @@ export class AdminService {
     ]);
     const ids = list.map((u) => u.id);
     const inviterIds = [...new Set(list.map((u) => u.inviterId).filter((v): v is bigint => v !== null))];
-    const [wallets, profiles, inviters] = await Promise.all([
+    const [wallets, profiles, inviters, devices] = await Promise.all([
       this.prisma.aiWallet.findMany({ where: { userId: { in: ids } }, select: { userId: true, balance: true } }),
       this.prisma.profile.findMany({ where: { userId: { in: ids } }, select: { userId: true, flags: true, confirmedAt: true } }),
       this.prisma.user.findMany({ where: { id: { in: inviterIds } }, select: { id: true, shortId: true, nickname: true } }),
+      // Every device row of these accounts, removed ones included (the back office shows which phone an account lives on)
+      this.prisma.userDevice.findMany({ where: { userId: { in: ids } }, orderBy: { lastSeenAt: 'desc' }, select: { id: true, userId: true, deviceId: true, kind: true, label: true, via: true, createdAt: true, lastSeenAt: true, revokedAt: true } }),
     ]);
+    const dmap = new Map<string, typeof devices>();
+    for (const d of devices) dmap.set(d.userId.toString(), [...(dmap.get(d.userId.toString()) ?? []), d]);
     const wmap = new Map(wallets.map((w) => [w.userId.toString(), w.balance]));
     const pmap = new Map(profiles.map((p) => [p.userId.toString(), p]));
     const imap = new Map(inviters.map((i) => [i.id.toString(), i]));
@@ -91,6 +97,8 @@ export class AdminService {
           /** 基本情况填没填完 */
           profileDone: !!p?.confirmedAt,
           inviter: u.inviterId ? imap.get(u.inviterId.toString()) ?? null : null,
+          /** Devices attached to the account (newest use first); revokedAt set = removed. user.deviceId above is only the one it registered with. */
+          devices: (dmap.get(u.id.toString()) ?? []).map(({ userId: _u, ...d }) => d),
         };
       }),
       total, page, size, counts,

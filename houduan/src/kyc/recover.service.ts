@@ -6,7 +6,10 @@ import { AiWalletService } from '../ai/ai-wallet.service';
 import { AuthService } from '../auth/auth.service';
 import { browserLabel, DeviceService, deviceKind, MAX_DEVICES } from '../auth/device.service';
 import { ConnectionRegistry } from '../im/connection.registry';
-import { getKycFeeMicro } from '../common/kyc-gate';
+import { randomBytes } from 'crypto';
+import { getKycFeeMicro, kycFeeBeans } from '../common/kyc-gate';
+import { canTopup } from '../common/pay-gate';
+import { TICKET_SEC, ticketKey, ticketValue, yuanToCover } from '../pay/pay-ticket';
 import { yuan2 } from '../ai/ai-price';
 import { validIdCard } from '../user/user.service';
 import { createKycProvider, KycProvider, newBizId } from './kyc-provider';
@@ -26,7 +29,15 @@ const MERGE_CONFIRM_MS = 30 * 60_000;
  *     通过后记成 merge_ready；用户在确认框里点「进入原来的账号」→ mergeConfirm：新号作废、
  *     只把 AI 余额转到老账号、设备改挂到老账号下。
  *   刷脸通过之前，不返回老账号的任何信息。
- *   这笔费用（和真人认证一个数，后台可设，见 common/kyc-gate.ts）：通过后从老账号的 AI 余额扣，余额不够就不扣（平台出）；没通过的也是平台出。
+ *   这笔费用（和真人认证一个数，后台可设，见 common/kyc-gate.ts）：
+ *     Recovery (owner, 2026-12-14: "the platform must not pay for it"): the account has to hold the fee BEFORE the face check is
+ *     started — the provider bills the platform for every check, passed or not. If it does not, start() answers needPay with a
+ *     pay ticket (pay/pay-ticket.ts, "recover": a top-up of exactly the fee, rounded up to whole yuan, for that account; shows
+ *     nothing about the account) instead of starting a check; after paying, the person starts again. finish() takes the fee
+ *     before the device is attached and refuses when the beans are gone meanwhile. A check that fails is still the platform's cost.
+ *     Until then it was "take it if the beans are there, otherwise the platform pays".
+ *     Merging (并号) is unchanged: the fee is taken from the old account after the new account's beans moved over, and skipped when
+ *     that is not enough (the web page only lets a new account start when it holds the fee, so that does not happen from our pages).
  */
 @Injectable()
 export class RecoverService {
@@ -62,6 +73,19 @@ export class RecoverService {
     const owner = await this.prisma.user.findUnique({ where: { idHash }, select: { id: true, realStatus: true, mergedInto: true } });
     // 没有认证过的账号：不刷脸、不花钱
     if (!owner || owner.realStatus !== 1 || owner.mergedInto) return { found: false };
+
+    // The fee has to be in the account before a face check is started (see the top of this file). Not enough → no check, a pay ticket instead.
+    const fee = await getKycFeeMicro(this.prisma);
+    if (fee > 0 && (await this.wallet.get(owner.id)).balance < BigInt(fee)) {
+      const payYuan = yuanToCover(fee);
+      let ticket = '';
+      if (await canTopup(this.prisma)) {
+        ticket = randomBytes(24).toString('hex');
+        await this.redis.client.set(ticketKey(ticket), ticketValue(owner.id, 'recover', payYuan), 'EX', TICKET_SEC);
+      }
+      // ticket '' = topping up is switched off right now: the page can only say so
+      return { found: true, needPay: true, feeBeans: kycFeeBeans(fee), payYuan, ticket };
+    }
 
     await faceCap(this.redis, idHash);
     const started = await this.provider.start({ name: realName, idNo: card, bizId: newBizId(), metaInfo, mobile });
@@ -99,8 +123,17 @@ export class RecoverService {
       throw new BadRequestException('这个账号已经不存在了');
     }
 
+    // The fee first, then the device: nobody gets in without it. Taking it twice is impossible (same ledger key), so a second
+    // call after a failure further down just goes on. The record stays "pending" when the beans are gone, so the same result
+    // page works again after a top-up.
+    const cost = await getKycFeeMicro(this.prisma);
+    if (cost > 0) {
+      if ((await this.wallet.get(user.id)).balance < BigInt(cost) && !(await this.charged(user.id, certifyId))) {
+        throw new BadRequestException({ message: `这个账号里的牵豆不够支付这次刷脸（${kycFeeBeans(cost)} 牵豆），没有找回。`, reason: 'no_balance' });
+      }
+      await this.wallet.charge(user.id, cost, 'recover', `recover:${certifyId}`, '刷脸找回账号');
+    }
     const { did, kicked } = await this.devices.attach(user.id, deviceId, 'recover', deviceKind(deviceId) === 'web' ? browserLabel(ua) : '');
-    const cost = await this.tryCharge(user.id, certifyId, '刷脸找回账号');
     await this.prisma.kycRecord.update({ where: { certifyId }, data: { status: 'passed', costMicro: BigInt(cost) } });
     await this.announce(user.id, did, kicked);
     return this.session(user.id, did, cost > 0);
@@ -183,12 +216,17 @@ export class RecoverService {
     if (user.status !== 0) throw new BadRequestException('账号已被封禁');
     const w = await this.wallet.get(userId);
     return {
-      passed: true, token: this.auth.signFor(userId, did), did: did.toString(), user: this.auth.toProfile(user),
+      passed: true, token: this.auth.signFor(userId, did), did: did.toString(), user: this.auth.toProfile(user, true),
       charged, feeYuan: ((await getKycFeeMicro(this.prisma)) / 1_000_000).toFixed(2), balanceYuan: yuan2(w.balance),
     };
   }
 
-  /** 刷脸的费用：余额够就扣，不够就不扣（平台出）。返回实际扣了多少微元 */
+  /** Was the fee of this face check already taken (a repeated finish after something failed half-way) */
+  private async charged(userId: bigint, certifyId: string): Promise<boolean> {
+    return !!(await this.prisma.aiLedger.findUnique({ where: { userId_type_refKey: { userId, type: 'recover', refKey: `recover:${certifyId}` } }, select: { id: true } }));
+  }
+
+  /** 并号刷脸的费用：余额够就扣，不够就不扣（平台出）。返回实际扣了多少微元。找回不走这里（见 finish） */
   private async tryCharge(userId: bigint, certifyId: string, note: string): Promise<number> {
     const fee = await getKycFeeMicro(this.prisma);
     if (fee <= 0) return 0;

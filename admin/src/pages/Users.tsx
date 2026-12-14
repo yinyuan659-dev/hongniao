@@ -9,6 +9,7 @@ import { Avatar, Page, Pager, Status, Switch, Tabs, Tag, Who, askText, confirmBo
  * 开关点了马上生效；封禁、取消领队先问一句。
  * 2026-12-14: clicking a row opens that person's details — personal information and the whole match-making portrait
  * (photos, profile answers, what the AI wrote after the deep chat, "needs attention"), read-only: GET /users/:id/card.
+ * 2026-12-14: 操作 → 登录设备: remove a device of the account (POST /users/:id/devices/:did/remove); it is logged out at once.
  */
 interface U {
   id: string; shortId: string | null; nickname: string; avatar: string; gender: number; age: number; cityName: string; signature: string;
@@ -16,7 +17,16 @@ interface U {
   isLeader: boolean; leaderIntro: string; leaderIntroPending: string | null; referralRate: number | null;
   balance: string; flags: string[]; profileDone: boolean; inviter: { id: string; shortId: string | null; nickname: string } | null;
   deviceId: string; createdAt: string;
+  /** The 11-digit account number (null on accounts older than the backfill) */
+  accountNo?: string | null;
+  /** Every device row of the account, newest use first; revokedAt set = removed. `deviceId` above is only the one it registered with. */
+  devices?: Dev[];
 }
+interface Dev { id: string; deviceId: string; kind: string; label: string; via: string; createdAt: string; lastSeenAt: string; revokedAt: string | null }
+const DEV_KIND: Record<string, string> = { ios: 'iPhone', android: '安卓', web: '网页' };
+const DEV_VIA: Record<string, string> = { register: '注册', recover: '刷脸找回', merge: '并号带来', account: '账号登录' };
+/** The devices an account can be used on right now */
+const activeDevs = (u: U) => (u.devices ?? []).filter((d) => !d.revokedAt);
 /** One answer of the profile questions as the portrait shows it; empty = the person skipped it */
 interface Chip { key: string; label: string; text: string; empty: boolean }
 /** GET /users/:id/card — the portrait as the person sees it on their own page (same shape as the app's GET /hn/card/me) */
@@ -54,18 +64,18 @@ export function UsersPage({ query }: PageProps) {
   const reload = () => { list.reload(); cfg.reload(); };
 
   return (
-    <Page title="用户列表" desc="搜昵称或 6 位 ID。点一行看这个人的个人信息和相亲画像；每一行右边的「操作」里：显示在广场、封禁、设为领队、返佣比例、加牵豆。">
+    <Page title="用户列表" desc="搜昵称、6 位 ID、11 位账号或设备号。点一行看这个人的个人信息、设备和相亲画像；每一行右边的「操作」里：显示在广场、封禁、设为领队、返佣比例、加牵豆。">
       <div className="card">
         <div className="bar">
           <Tabs items={CATS} value={cat} counts={list.data?.counts} onChange={(c) => { setCat(c); setPage(1); }} />
           <span className="grow" />
-          <input className="inp" placeholder="昵称 或 6 位 ID，回车搜索" value={typing} onChange={(e) => setTyping(e.target.value)}
+          <input className="inp" style={{ width: 260 }} placeholder="昵称 / 6 位 ID / 11 位账号 / 设备号，回车搜索" value={typing} onChange={(e) => setTyping(e.target.value)}
             // 搜的时候换到「全部」：被封禁的、不在广场的也搜得到
             onKeyDown={(e) => { if (e.key === 'Enter') { setKw(typing.trim()); if (typing.trim()) setCat('all'); setPage(1); } }} />
           {kw && <button className="btn ghost" onClick={() => { setKw(''); setTyping(''); setPage(1); }}>清掉搜索</button>}
         </div>
         <table>
-          <thead><tr><th>用户</th><th>年龄 / 城市</th><th>牵豆</th><th>返佣比例</th><th>资料</th><th>注册</th><th /></tr></thead>
+          <thead><tr><th>用户</th><th>账号 / 设备号</th><th>年龄 / 城市</th><th>牵豆</th><th>返佣比例</th><th>资料</th><th>注册</th><th /></tr></thead>
           <tbody>
             {rows.map((u) => {
               const rate = u.referralRate ?? defRate;
@@ -81,6 +91,13 @@ export function UsersPage({ query }: PageProps) {
                       {u.mergedInto && <Tag>已并号</Tag>}
                       {u.leaderIntroPending !== null && <Tag color="orange">介绍待审</Tag>}
                     </div>
+                  </td>
+                  <td data-info="acct-dev">
+                    <span className="num">{u.accountNo || <span className="muted">没有账号</span>}</span>
+                    {activeDevs(u).length === 0
+                      ? <><br /><small className="muted">没有能登录的设备</small></>
+                      : activeDevs(u).slice(0, 2).map((d) => <span key={d.id}><br /><small title={d.deviceId} style={{ fontFamily: 'ui-monospace, Menlo, monospace', wordBreak: 'break-all' }}>{d.deviceId}</small></span>)}
+                    {activeDevs(u).length > 2 && <><br /><small className="muted">共 {activeDevs(u).length} 台，点开看全部</small></>}
                   </td>
                   <td className="num">{u.age} 岁<br /><small>{u.cityName || '没选城市'}</small></td>
                   <td className="num">{u.balance}</td>
@@ -150,6 +167,18 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
     if (!(await confirmBox(`清掉 ${name} 的「需要注意」？`, '这些是 AI 在深聊里听他本人说的，他自己删不了。只有核实是 AI 记错了才清。', { ok: '清掉', danger: true }))) return;
     run(async () => { await post('/hn/flags/clear', { userId: u.id }); return '已清掉'; });
   };
+  const devs = activeDevs(u);
+  const removeDev = async (d: Dev) => {
+    const kind = DEV_KIND[d.kind] ?? d.kind;
+    const last = devs.length === 1;
+    const after = !last
+      ? `这个账号还有另外 ${devs.length - 1} 台设备能登录，不受影响。`
+      : u.realStatus === 1
+        ? '这是这个账号最后一台设备：移除后，本人要在注册页「刷脸找回」（要扣牵豆）才能再进这个账号。'
+        : '这是这个账号最后一台设备，而且这个账号没做真人认证、不能刷脸找回：移除后只有把它加进「设置 → 用 11 位账号登录」的名单，才能再进这个账号。';
+    if (!(await confirmBox(`移除 ${name} 的这台${kind}？`, <>设备号 {d.deviceId}<br />这台设备马上退出登录，再打开看到的是注册页：可以新注册一个号、刷脸找回、或者输入 11 位账号登录。<br />{after}</>, { ok: '移除', danger: true }))) return;
+    run(async () => { const r = await post<{ left: number }>(`/users/${u.id}/devices/${d.id}/remove`); return `已移除，这个账号还剩 ${r.left} 台设备`; });
+  };
   const reviewIntro = (pass: boolean) => run(async () => { await post(`/users/${u.id}/leader-intro`, { pass }); return pass ? '介绍已通过' : '介绍没通过，还是原来那一句'; });
 
   return (
@@ -178,6 +207,22 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
             <div className="row"><div><b>返佣比例</b><p>现在 {u.referralRate ?? defRate}%{u.referralRate === null ? '（默认）' : '（单独设的）'}。每个人单独设，和是不是领队无关。</p></div><button className="btn ghost sm" disabled={busy} onClick={setRate}>改</button></div>
             <div className="row"><div><b>加牵豆</b><p>充值接通之前，给测试号、需要认证的人发牵豆用。每一笔都记在他的明细里。</p></div><button className="btn ghost sm" disabled={busy || dead} onClick={credit}>加</button></div>
           </div></div>
+
+          {!dead && (
+            <div className="card" data-info="ops-devices"><div className="card-hd">登录设备<small>移除后那台设备马上退出登录，再打开是注册页</small></div><div className="card-bd rows">
+              {devs.length === 0 && <span className="muted">现在没有能登录这个账号的设备</span>}
+              {devs.map((d) => (
+                <div className="row" key={d.id}>
+                  <div>
+                    <b>{DEV_KIND[d.kind] ?? d.kind}{d.label ? `（${d.label}）` : ''}　{DEV_VIA[d.via] ?? d.via}</b>
+                    <p style={{ fontFamily: 'ui-monospace, Menlo, monospace', wordBreak: 'break-all' }}>{d.deviceId}</p>
+                    <p>最近使用 {fmt(d.lastSeenAt)}</p>
+                  </div>
+                  <button className="btn ghost sm danger" data-act="remove-device" disabled={busy} onClick={() => removeDev(d)}>移除</button>
+                </div>
+              ))}
+            </div></div>
+          )}
 
           {u.leaderIntroPending !== null && (
             <div className="card"><div className="card-hd">领队介绍等审核</div><div className="card-bd">
@@ -236,6 +281,7 @@ function UserDetail({ u, defRate, onClose, onOps }: { u: U; defRate: number; onC
           <div className="card"><div className="card-hd">个人信息</div><div className="card-bd">
             <dl className="kv">
               <dt>昵称 / ID</dt><dd>{u.nickname}　ID {u.shortId ?? '—'}（用户编号 {u.id}）</dd>
+              <dt>11 位账号</dt><dd className="num">{u.accountNo || <span className="muted">没有</span>}</dd>
               <dt>性别 / 年龄</dt><dd>{u.gender === 1 ? '男' : u.gender === 2 ? '女' : '—'}　{u.age} 岁</dd>
               <dt>城市</dt><dd>{u.cityName || <span className="muted">没选</span>}</dd>
               <dt>签名</dt><dd>{u.signature || <span className="muted">没写</span>}</dd>
@@ -246,6 +292,25 @@ function UserDetail({ u, defRate, onClose, onOps }: { u: U; defRate: number; onC
               <dt>返佣比例</dt><dd>{u.referralRate ?? defRate}%{u.referralRate === null ? '（默认）' : '（单独设的）'}</dd>
               <dt>牵豆</dt><dd>{u.balance}</dd>
             </dl>
+          </div></div>
+
+          <div className="card" data-info="user-devices"><div className="card-hd">设备<small>这个账号挂着哪些设备；设备号就是「一机一号」认的那个号</small></div><div className="card-bd">
+            {(u.devices ?? []).length === 0 ? <span className="muted">没有设备记录（注册时的设备号：{u.deviceId || '—'}）</span> : (
+              <table>
+                <thead><tr><th>设备号</th><th>类型</th><th>怎么挂上的</th><th>最近使用</th><th>状态</th></tr></thead>
+                <tbody>
+                  {(u.devices ?? []).map((d) => (
+                    <tr key={d.id}>
+                      <td style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12, wordBreak: 'break-all' }}>{d.deviceId}</td>
+                      <td>{DEV_KIND[d.kind] ?? d.kind}{d.label ? `（${d.label}）` : ''}</td>
+                      <td>{DEV_VIA[d.via] ?? d.via}<br /><small>{fmt(d.createdAt)}</small></td>
+                      <td className="num"><small>{fmt(d.lastSeenAt)}</small></td>
+                      <td>{d.revokedAt ? <Tag>已移除</Tag> : <Tag color="green">能登录</Tag>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div></div>
 
           <Status loading={card.loading} error={card.error} empty={!c} onRetry={card.reload} />

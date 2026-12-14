@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { canTopup, getTopupOn, setAlipayReady, setTopupOn } from '../common/pay-gate';
+import { isTicket, parseTicketValue, TICKET_SEC, TicketFor, ticketKey, TicketValue, ticketValue } from './pay-ticket';
 import { AlipayClient } from './alipay.client';
 import { NewOrder, OrderPatch, PayCore, PayStore } from './pay.core';
 import { bjTime, fenToYuan, guessChannel, isNo, PAY_CHANNELS, PayChannel, TOPUP_AMOUNTS } from './pay.rules';
@@ -44,11 +45,8 @@ class PrismaPayStore implements PayStore {
   }
 }
 
-const TICKET_SEC = 600;
-/** What a ticket may be used for: a top-up for that account, or a thank-you payment by that account */
-type TicketFor = 'topup' | 'thanks';
-const ticketKey = (t: string) => `pay:tk:${t}`;
-const isTicket = (t: unknown): t is string => typeof t === 'string' && /^[0-9a-f]{48}$/.test(t);
+// What a ticket is and what its Redis value says: pay-ticket.ts
+type IssuedFor = 'topup' | 'thanks';
 
 /**
  * 支付（2026-12-09，第 1 步：支付底座 + 充值牵豆，只接了支付宝的电脑网站支付、手机网站支付）。
@@ -156,7 +154,7 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
    * 所以 App / 微信里的网页先来要一张「充值凭条」：一串随机的字，10 分钟有效，只能用来「给这个号下充值单」，别的什么都干不了。
    * 带着凭条的网址是 /#/pay/go?t=…（网页 pages/Pay.tsx 的 PayGoPage）。
    */
-  async issueTicket(userId: bigint, purpose: TicketFor = 'topup'): Promise<{ ticket: string; url: string; expiresIn: number }> {
+  async issueTicket(userId: bigint, purpose: IssuedFor = 'topup'): Promise<{ ticket: string; url: string; expiresIn: number }> {
     if (purpose === 'thanks') {
       // A thank-you ticket: only for someone who may pay a thank-you right now (feature on, confirmed marriage), and Alipay must be ready
       if (!this.alipay) throw new BadRequestException({ message: '现在还不能谢媒', reason: 'pay_off' });
@@ -166,15 +164,14 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
     }
     const ticket = randomBytes(24).toString('hex');
     // Top-up tickets keep the old value (just the user id), so tickets issued before this change still work
-    await this.redis.client.set(ticketKey(ticket), purpose === 'thanks' ? `${userId}:thanks` : userId.toString(), 'EX', TICKET_SEC);
+    await this.redis.client.set(ticketKey(ticket), ticketValue(userId, purpose), 'EX', TICKET_SEC);
     return { ticket, url: `${this.siteBase}/#/pay/go?t=${ticket}${purpose === 'thanks' ? '&k=thanks' : ''}`, expiresIn: TICKET_SEC };
   }
 
-  private async ticketOf(ticket: unknown): Promise<{ userId: bigint; purpose: TicketFor }> {
-    const v = isTicket(ticket) ? await this.redis.client.get(ticketKey(ticket)) : null;
-    const m = v ? /^(\d{1,19})(:thanks)?$/.exec(v) : null;
-    if (!m) throw new BadRequestException({ message: '这个链接过期了，请回到 App 里重新点一次', reason: 'ticket_expired' });
-    return { userId: BigInt(m[1]), purpose: m[2] ? 'thanks' : 'topup' };
+  private async ticketOf(ticket: unknown): Promise<TicketValue> {
+    const t = parseTicketValue(isTicket(ticket) ? await this.redis.client.get(ticketKey(ticket)) : null);
+    if (!t) throw new BadRequestException({ message: '这个链接过期了，请回到 App 里重新点一次', reason: 'ticket_expired' });
+    return t;
   }
 
   private async ticketUser(ticket: unknown, purpose: TicketFor): Promise<bigint> {
@@ -185,9 +182,11 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
 
   /** 凭条页打开时取：给谁充（只给昵称和 6 位 ID，让付款的人核对）、能充哪几档 */
   async ticketInfo(ticket: string) {
-    const { userId, purpose } = await this.ticketOf(ticket);
+    const { userId, purpose, yuan } = await this.ticketOf(ticket);
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { nickname: true, shortId: true } });
     if (!u) throw new NotFoundException('用户不存在');
+    // A recover ticket is held by somebody who has not passed the face check yet: nothing about the account, one amount only
+    if (purpose === 'recover') return { nickname: '', shortId: '', amounts: [yuan!], canTopup: await canTopup(this.prisma), purpose };
     return {
       nickname: u.nickname, shortId: u.shortId ?? '', amounts: TOPUP_AMOUNTS, canTopup: await canTopup(this.prisma),
       /** topup | thanks: what this ticket is for. Old pages ignore it (they only ever get top-up tickets). */
@@ -198,11 +197,13 @@ export class PayService implements OnModuleInit, OnModuleDestroy {
 
   /** 凭条页点「支付」：给凭条上的那个号下单（走手机网站支付）。一张凭条最多下 10 次单 */
   async ticketTopup(ticket: string, yuan: unknown, meta: { ip: string; ua: string }) {
-    const userId = await this.ticketUser(ticket, 'topup');
+    const t = await this.ticketOf(ticket);
+    if (t.purpose !== 'topup' && t.purpose !== 'recover') throw new BadRequestException({ message: '这个链接不是用来做这件事的，请回到 App 里重新点一次', reason: 'ticket_expired' });
     const n = await this.redis.client.incr(`pay:tkn:${ticket}`);
     if (n === 1) await this.redis.client.expire(`pay:tkn:${ticket}`, TICKET_SEC + 60);
     if (n > 10) throw new BadRequestException('点得太多了，请回到 App 里重新点一次「充值」');
-    return this.core.createTopup(userId, Number(yuan), guessChannel(meta.ua), { ...meta, client: 'android' });
+    // A recover ticket (kyc/recover.service.ts) pays exactly the amount written on it, which need not be one of the usual tiers
+    return this.core.createTopup(t.userId, Number(yuan), guessChannel(meta.ua), { ...meta, client: 'android' }, t.purpose === 'recover' ? [t.yuan!] : undefined);
   }
 
   /** The ticket page pays a thank-you for the account on the ticket. At most 10 orders per ticket. */

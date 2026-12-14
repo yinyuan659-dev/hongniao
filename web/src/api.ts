@@ -151,6 +151,8 @@ export function uploadChatFile(file: File, onProgress?: (p: number) => void): Pr
 export interface UserProfile {
   id: string;
   shortId?: string;
+  /** The 11-digit account number (made by the server at registration; only sent for one's own account) */
+  accountNo?: string;
   nickname: string;
   avatar: string;
   gender: number;

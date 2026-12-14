@@ -217,7 +217,11 @@ export function KycResultPage() {
         <div className="hn-t2" style={{ marginTop: 10, lineHeight: 1.7 }}>{st.msg}</div>
         <div style={{ marginTop: 30 }}>
           {st.reason === 'no_balance'
-            ? <button className="hn-btn" onClick={() => nav('/ai-fee/topup')}>去充值</button>
+            // Recovery: nobody is signed in here, so there is no top-up page to go to. Starting again leads to the recover page,
+            // which offers to pay what the account is short of (pages/Recover.tsx).
+            ? mode === 'recover'
+              ? <button className="hn-btn" data-act="recover-again" onClick={again}>重新找回</button>
+              : <button className="hn-btn" onClick={() => nav('/ai-fee/topup')}>去充值</button>
             : st.reason === 'id_used_other'
               ? null
               : <button className="hn-btn" onClick={check}><Ic n="refresh" s={17} />再查一次</button>}

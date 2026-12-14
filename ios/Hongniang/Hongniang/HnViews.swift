@@ -361,9 +361,10 @@ private struct HnWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "peiwan")
         // 标记：网页据此知道这是 AI 红娘的内嵌网页容器，可以用 hn 这组动作（大厅的容器没有这个标记）
         // __hnMap：这一版认识 openMap（相亲活动的「看地图」→ 苹果地图）。从群聊页的活动卡、消息页的活动提醒进的活动详情就是开在这种容器里
+        // __hnSupport: this container knows the hn action "support" (opens the public support page in Safari).
         // __hnIap: this container handles in-app purchase messages (type = iap, see IapCenter.swift). The top-up page /ai-fee/topup opens in here.
         // The hall container (HallViews.swift) does not inject it, so the top-up page stays in its old form there.
-        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;window.__hnMap=true;" + IapBridge.userScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: "window.__hnBridge=true;window.__hnMap=true;window.__hnSupport=true;" + IapBridge.userScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addUserScript(GameLog.consoleForwardScript)
         #if DEBUG
         config.userContentController.addUserScript(IapBridge.debugVisibilityScript)
@@ -443,6 +444,11 @@ private struct HnWebView: UIViewRepresentable {
                                 NotificationCenter.default.post(name: .hnSessionChanged, object: nil)
                             }
                         }
+                    // "Online customer service" (2026-12-14, the recover page when the account is short of beans): open our public
+                    // support page in Safari. The address is fixed HERE on purpose — the page cannot make the App open any other
+                    // address (in particular not a page where something can be paid for; the App must never lead there).
+                    case "support":
+                        if let u = URL(string: Api.baseURL + "/support.html?lang=zh#recover-beans") { UIApplication.shared.open(u) }
                     // The person closed the account on the web page (/account/close): every token of the account is dead on the server.
                     // Forget it here, close the page and go back to the start page, which ends on the register page.
                     case "signedOut":

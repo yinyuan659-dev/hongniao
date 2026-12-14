@@ -15,6 +15,9 @@ model User {
   deviceId     String   @unique @map("device_id") @db.VarChar(80)
   /// 6 位数字短号，对外展示使用
   shortId      String?  @unique @map("short_id") @db.VarChar(6)
+  /// 11-digit account number, made at registration (2026-12-14, src/auth/account-login.rules.ts). Shown to the owner of the account only;
+  /// accounts on the administrator's list can be logged into with it from a new device. Null on rows older than the backfill.
+  accountNo    String?  @unique @map("account_no") @db.VarChar(11)
   nickname     String   @db.VarChar(30)
   avatar       String   @default("") @db.VarChar(255)
   /// 1=男 2=女，注册后锁定，全局性别隔离依据
@@ -199,7 +202,7 @@ model UserDevice {
   kind       String    @db.VarChar(10)
   /// 网页的浏览器名（Chrome / Safari…），App 为空
   label      String    @default("") @db.VarChar(30)
-  /// 怎么挂到这个账号上的：register 注册 | recover 刷脸找回 | merge 并号带过来
+  /// 怎么挂到这个账号上的：register 注册 | recover 刷脸找回 | merge 并号带过来 | account 用 11 位账号登录（2026-12-14）
   via        String    @default("register") @db.VarChar(10)
   /// 被移除的时间（移除后这台设备马上退出，想再用要重新刷脸找回）
   revokedAt  DateTime? @map("revoked_at")

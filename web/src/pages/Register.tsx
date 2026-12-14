@@ -93,6 +93,22 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   // 从别人的推荐链接进来的（invite.ts）：顶上告诉他是谁邀请的，注册时把推荐人的 ID 交给服务器。没有的话这一页和以前一模一样
+  // Log in with the 11-digit account number (server: houduan/src/auth/account-login.rules.ts). The entry is always here and
+  // the same for everybody; the server only lets in accounts an administrator put on its list.
+  const [acct, setAcct] = useState<{ no: string; err: string; busy: boolean } | null>(null);
+  const loginWithAccount = async () => {
+    if (!acct || acct.busy || acct.no.length !== 11) return;
+    setAcct({ ...acct, busy: true, err: '' });
+    try {
+      const r = await api<{ token: string; did?: string; user: UserProfile }>('/auth/account', { method: 'POST', body: { deviceId: getDeviceId(), account: acct.no } });
+      setToken(r.token);
+      setDid(r.did);
+      setUser(r.user);
+      nav('/plaza', { replace: true });
+    } catch (e: any) {
+      setAcct({ no: acct.no, busy: false, err: e.message || '没有登录上，请再试一次' });
+    }
+  };
   const [inviteCode] = useState(() => pendingInvite());
   const [inviter, setInviter] = useState<{ nickname: string; avatar: string } | null>(null);
   useEffect(() => {
@@ -225,6 +241,8 @@ export function RegisterPage() {
           <span style={{ flexShrink: 0, padding: '6px 14px', borderRadius: 15, fontSize: 13, fontWeight: 600, color: 'var(--accent)', border: '1px solid var(--accent)', whiteSpace: 'nowrap' }}>刷脸找回</span>
         </div>
 
+        <div data-act="account-login" style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setAcct({ no: '', err: '', busy: false })}>已有账号？输入账号登录</div>
+
         <p className="hint">{t('register.deviceHint')}</p>
         <p className="hint" style={{ marginTop: 6 }}>
           {t('register.consent')}
@@ -235,6 +253,24 @@ export function RegisterPage() {
         <div className="page-sp" />
         <IcpFooter />
       </div>
+
+      {acct && (
+        <div className="mask" onClick={() => !acct.busy && setAcct(null)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h3>输入账号登录</h3>
+            <p>账号是 11 位数字，在原来那台设备的「我的 → 账号与安全」里能看到。</p>
+            <input
+              data-f="account-no" inputMode="numeric" autoFocus value={acct.no} placeholder="11 位账号"
+              style={{ width: '100%', background: 'var(--bg-input)', border: '1px solid var(--line)', outline: 'none', color: 'var(--text)', fontSize: 16, padding: 12, borderRadius: 12, marginTop: 4, letterSpacing: 1 }}
+              onChange={(e) => setAcct({ ...acct, no: e.target.value.replace(/\D/g, '').slice(0, 11), err: '' })}
+              onKeyDown={(e) => e.key === 'Enter' && loginWithAccount()}
+            />
+            {acct.err && <div data-info="account-err" style={{ color: '#ff453a', fontSize: 13, marginTop: 8, lineHeight: 1.5 }}>{acct.err}</div>}
+            <button className="btn" style={{ marginTop: 14 }} disabled={acct.busy || acct.no.length !== 11} onClick={loginWithAccount}>{acct.busy ? '正在登录…' : '登录'}</button>
+            <div className="muted" style={{ marginTop: 14, fontSize: 14, cursor: 'pointer' }} onClick={() => !acct.busy && setAcct(null)}>取消</div>
+          </div>
+        </div>
+      )}
 
       {/* 年纪：iOS 滚轮 */}
       {showAge && (

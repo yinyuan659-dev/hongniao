@@ -195,6 +195,19 @@ async function main() {
     ok(checkNotify(order, { ...p, trade_status: 'TRADE_FINISHED' }, cfg).act === 'pay', '交易完结（TRADE_FINISHED）→ 也算付了');
   }
 
+  console.log('三之前、只许付一个指定金额的凭条（刷脸找回时牵豆不够，见 pay-ticket.ts）');
+  {
+    // A harness of its own: the orders made here must not show up in the counts below
+    const t = setup({ on: true });
+    await refused(() => t.core.createTopup(U, 5, 'alipay_wap', META, [2]), /金额不对/, '凭条上写的是 2 元，付 5 元（平常的档位）→ 不认');
+    await refused(() => t.core.createTopup(U, 1, 'alipay_wap', META, [2]), /金额不对/, '付 1 元 → 不认');
+    await refused(() => t.core.createTopup(U, 2.5, 'alipay_wap', META, [2.5]), /金额不对/, '不是整数的金额，写在凭条上也不认');
+    await refused(() => t.core.createTopup(U, 0, 'alipay_wap', META, [0]), /金额不对/, '0 元，写在凭条上也不认');
+    const two = await t.core.createTopup(U, 2, 'alipay_wap', META, [2]);
+    const o2 = t.store.last();
+    ok(two.amount === '2.00' && o2.amount === 200 && o2.creditMicro === 2_000_000n && o2.biz === 'topup' && t.store.orders.length === 1, '付正好 2 元 → 建一张 2 元的充值单，到账 2 牵豆');
+  }
+
   console.log('三、下单');
   {
     const t = setup({ on: false });

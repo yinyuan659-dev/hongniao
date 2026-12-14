@@ -46,7 +46,7 @@ export class UserService {
       this.prisma.deepSession.findFirst({ where: { userId }, orderBy: { id: 'desc' }, select: { status: true } }),
     ]);
     return {
-      ...this.auth.toProfile(user),
+      ...this.auth.toProfile(user, true),
       /** 是否已完成资料收集（相亲画像已确认）；没完成不能点喜欢、不会被推荐（2026-11-27 起发消息不看这个） */
       profileDone: done,
       /** AI 深聊：none 没聊过 | chatting 聊到一半 | draft 画像等确认 | done 已确认 */
@@ -95,7 +95,7 @@ export class UserService {
     if (dto.nickname !== undefined) await assertText(this.prisma, 'nickname', dto.nickname);
     if (dto.signature !== undefined) await assertText(this.prisma, 'signature', dto.signature);
     const user = await this.prisma.user.update({ where: { id: userId }, data: { ...dto } });
-    return this.auth.toProfile(user);
+    return this.auth.toProfile(user, true);
   }
 
   /**

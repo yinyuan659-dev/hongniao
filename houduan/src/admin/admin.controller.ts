@@ -11,6 +11,9 @@ import { GroupService } from '../im/group.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { DeepService } from '../hn/deep.service';
 import { CardService } from '../hn/card.service';
+import { AuthService } from '../auth/auth.service';
+import { DeviceService } from '../auth/device.service';
+import { ConnectionRegistry } from '../im/connection.registry';
 import { TripService } from '../trip/trip.service';
 import { EventService } from '../event/event.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,6 +35,9 @@ export class AdminController {
     private readonly aiWallet: AiWalletService,
     private readonly deep: DeepService,
     private readonly cards: CardService,
+    private readonly auth: AuthService,
+    private readonly devices: DeviceService,
+    private readonly registry: ConnectionRegistry,
     private readonly trips: TripService,
     private readonly events: EventService,
     private readonly prisma: PrismaService,
@@ -312,6 +318,38 @@ export class AdminController {
   userCard(@Param('id') id: string) {
     if (!/^\d{1,19}$/.test(id)) throw new BadRequestException('用户不存在');
     return this.cards.card(0n, BigInt(id), true);
+  }
+
+  /** Which accounts may be logged into with the 11-digit account number alone (auth/account-login.rules.ts) */
+  @Get('account-login')
+  @UseGuards(AdminGuard)
+  acctLogin() {
+    return this.auth.adminAcctLogin();
+  }
+
+  /** { add?: 6-digit ID, remove?: user id } → the list as it is now. Takes effect at once. */
+  @Put('account-login')
+  @UseGuards(AdminGuard)
+  setAcctLogin(@Body() body: { add?: unknown; remove?: unknown }) {
+    return this.auth.adminSetAcctLogin(body ?? {});
+  }
+
+  /**
+   * Remove one device of an account (user list → 操作 → 登录设备). :did is the device row id from GET /admin/users (devices[].id).
+   * The device is logged out at once (open connections closed, its token refused) and may be the account's last one.
+   * → { ok, left } — left = how many devices can still log into the account.
+   */
+  @Post('users/:id/devices/:did/remove')
+  @UseGuards(AdminGuard)
+  async removeUserDevice(@Param('id') id: string, @Param('did') did: string) {
+    if (!/^\d{1,19}$/.test(id) || !/^\d{1,19}$/.test(did)) throw new BadRequestException('设备不存在');
+    const userId = BigInt(id);
+    const { row, left } = await this.devices.adminRemove(userId, BigInt(did));
+    // Same two steps as when the person removes a device themselves (kyc/recover.service.ts): tell the account's phones, close that one's connection
+    await this.registry.deliver([userId], { op: 'device', event: 'removed', data: { id: row.id.toString() } });
+    this.registry.kickLocal(userId, row.id.toString());
+    this.opLog.write({ userId, deviceRow: row.id, action: 'admin.device.remove', detail: `平台在后台移除了设备 ${row.deviceId}（${row.kind}），还剩 ${left} 台`, status: 200 });
+    return { ok: true, left };
   }
 
   @Post('users/:id/hidden')

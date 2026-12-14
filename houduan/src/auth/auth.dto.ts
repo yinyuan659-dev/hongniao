@@ -7,6 +7,18 @@ export class EnterDto {
   deviceId!: string;
 }
 
+/** Log in with the 11-digit account number (account-login.rules.ts) */
+export class AccountLoginDto {
+  @IsString()
+  @IsNotEmpty()
+  @Length(8, 80)
+  deviceId!: string;
+
+  @IsString()
+  @Length(11, 11)
+  account!: string;
+}
+
 export class RegisterDto {
   @IsString()
   @IsNotEmpty()

@@ -244,6 +244,8 @@ export function MePage() {
       <div className="me-card">
         {needKyc && <Cell icon="shield" color="#ff9500" title="真人认证" onClick={() => nav('/kyc?next=/me')}><Val value="未完成" dot /></Cell>}
         <Cell icon="lock" color="#007aff" title="登录设备" onClick={() => nav('/devices')}><Val value={deviceCount === null ? undefined : `${deviceCount} 台`} /></Cell>
+        {/* The 11-digit account number of this account. Tap = copy. */}
+        {me.accountNo && <Cell icon="list" color="#8e8e93" title="我的账号" onClick={async () => setFlash((await copyText(me.accountNo!)) ? '账号已复制' : `我的账号：${me.accountNo}`)}><span className="me-val" data-info="account-no" style={{ fontVariantNumeric: 'tabular-nums' }}>{me.accountNo}</span></Cell>}
       </div>
       {needKyc && <div className="me-gf">做过真人认证才能发消息、发动态、评论、语音和视频见面、参加活动。<KycFeeLine />。</div>}
 
