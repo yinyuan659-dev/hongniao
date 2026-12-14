@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, getToken, reasonOf } from '../api';
 import { Ic, useToast } from '../hn';
-import { copyText, lastOrder, payByTicket, payEnv, PayOrderView } from '../pay';
+import { copyText, lastOrder, payByTicket, payEnv, PayOrderView, payThanksByTicket } from '../pay';
 
 /**
  * 充值用的两页，都不用登录：
@@ -19,6 +19,9 @@ interface TicketInfo {
   shortId: string;
   amounts: number[];
   canTopup: boolean;
+  /** topup (default) | thanks: a ticket for a thank-you payment ("谢媒", pages/Marry.tsx) */
+  purpose?: string;
+  thanks?: { min: number; max: number; quick: number[]; canPay: boolean };
 }
 
 /** 不带返回键的顶栏（这两页是在浏览器里单独打开的，没有「上一页」） */
@@ -39,6 +42,8 @@ export function PayGoPage() {
   const [info, setInfo] = useState<TicketInfo | null>(null);
   const [err, setErr] = useState('');
   const [amount, setAmount] = useState(() => (AMOUNTS.includes(Number(params.get('y'))) ? Number(params.get('y')) : 1));
+  // Thank-you ticket: the amount chosen on the page before (y), may be changed here
+  const [thanksYuan, setThanksYuan] = useState(() => (/^\d{1,5}$/.test(params.get('y') ?? '') ? String(Number(params.get('y'))) : ''));
   const [busy, setBusy] = useState(false);
   const [toast, showToast] = useToast();
   const env = payEnv();
@@ -61,7 +66,8 @@ export function PayGoPage() {
     if (busy) return;
     setBusy(true);
     try {
-      await payByTicket(ticket, amount);
+      if (isThanks) await payThanksByTicket(ticket, Number(thanksYuan));
+      else await payByTicket(ticket, amount);
       // 成功的话整页已经跳去支付宝了，走不到这里
     } catch (e) {
       if (reasonOf(e) === 'ticket_expired') setErr((e as Error).message);
@@ -72,9 +78,12 @@ export function PayGoPage() {
   const copy = async () => showToast((await copyText(location.href)) ? '链接已复制，到手机浏览器的地址栏里粘贴打开' : '复制不了，请长按地址栏自己复制');
 
   const amounts = info?.amounts?.length ? info.amounts : AMOUNTS;
+  const isThanks = info?.purpose === 'thanks' && !!info.thanks;
+  const th = info?.thanks;
+  const thanksOk = !!th && /^\d{1,5}$/.test(thanksYuan) && Number(thanksYuan) >= th.min && Number(thanksYuan) <= th.max;
   return (
     <div className="hn-page">
-      <Head title="充值牵豆" />
+      <Head title={isThanks ? '谢媒' : '充值牵豆'} />
       <div className="hn-scroll" style={{ paddingBottom: 30 }}>
         {err && (
           <div style={{ padding: '60px 30px 0', textAlign: 'center' }}>
@@ -92,9 +101,9 @@ export function PayGoPage() {
           <>
             <div className="hn-pad" style={{ marginTop: 6 }}>
               <div className="hn-glass" style={{ padding: '14px 16px' }}>
-                <div className="hn-t3">充到这个账号</div>
+                <div className="hn-t3">{isThanks ? '这个账号谢媒' : '充到这个账号'}</div>
                 <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.nickname}</div>
-                <div className="hn-t2 hn-num" style={{ marginTop: 2 }}>ID {info.shortId}<span className="hn-t3" style={{ marginLeft: 10 }}>1 牵豆 = 1 元</span></div>
+                <div className="hn-t2 hn-num" style={{ marginTop: 2 }}>ID {info.shortId}{!isThanks && <span className="hn-t3" style={{ marginLeft: 10 }}>1 牵豆 = 1 元</span>}</div>
               </div>
             </div>
 
@@ -106,10 +115,33 @@ export function PayGoPage() {
                   {env === 'wechat'
                     ? <div className="hn-t2" style={{ marginTop: 8, fontSize: 13.5, lineHeight: 1.7 }}>微信里打不开支付宝。点右上角的「···」，选「在浏览器打开」；或者点下面的按钮复制链接，到手机浏览器的地址栏里粘贴打开。</div>
                     : <div className="hn-t2" style={{ marginTop: 8, fontSize: 13.5, lineHeight: 1.7 }}>点下面的按钮复制链接，到手机浏览器的地址栏里粘贴打开，用支付宝付款。</div>}
-                  <div className="hn-t3" style={{ marginTop: 6, fontSize: 12 }}>链接 10 分钟内有效。付完回到这里，牵豆自动到账。</div>
+                  <div className="hn-t3" style={{ marginTop: 6, fontSize: 12 }}>{isThanks ? '链接 10 分钟内有效。' : '链接 10 分钟内有效。付完回到这里，牵豆自动到账。'}</div>
                   <button className="hn-btn" style={{ marginTop: 14 }} onClick={copy}><Ic n="copy" s={16} />复制链接</button>
                 </div>
               </div>
+            ) : isThanks && th ? (
+              // A thank-you payment for the account above: the amount is up to the payer
+              !th.canPay ? (
+                <div className="hn-banner" style={{ marginTop: 14 }}><Ic n="info" s={15} style={{ marginTop: 2 }} /><span>现在还不能付款，请稍后再试。</span></div>
+              ) : (
+                <>
+                  <div className="hn-pad" style={{ marginTop: 12 }}>
+                    <div className="hn-glass" data-info="thanks-rules" style={{ padding: '12px 14px', fontSize: 13, lineHeight: 1.7, color: 'var(--hn-ink2)' }}>谢媒完全自愿：金额自己定，不给也行。谢媒不换任何曝光或功能。付了不退，请想好再付。</div>
+                  </div>
+                  <div className="hn-ttl" style={{ marginTop: 14 }}>谢多少</div>
+                  <div className="hn-pad" style={{ marginTop: 8 }}>
+                    <div className="hn-tiles">
+                      {th.quick.map((a) => (
+                        <div key={a} className={`hn-tile${thanksYuan === String(a) ? ' on' : ''}`} onClick={() => setThanksYuan(String(a))}>{a}<small>元</small></div>
+                      ))}
+                    </div>
+                    <div className="hn-field" style={{ marginTop: 12 }}>
+                      <input inputMode="numeric" maxLength={5} value={thanksYuan} placeholder={`自己填（${th.min}～${th.max} 元，整数）`} onChange={(e) => setThanksYuan(e.target.value.replace(/\D/g, '').replace(/^0+/, ''))} />
+                    </div>
+                  </div>
+                  <div className="hn-pad" style={{ marginTop: 18 }}><button className="hn-btn" disabled={busy || !thanksOk} onClick={pay}>{busy ? '正在打开支付宝…' : thanksOk ? `支付宝支付 ¥${Number(thanksYuan).toFixed(2)}` : `金额要在 ${th.min}～${th.max} 元之间`}</button></div>
+                </>
+              )
             ) : !info.canTopup ? (
               <div className="hn-banner" style={{ marginTop: 14 }}><Ic n="info" s={15} style={{ marginTop: 2 }} /><span>充值暂时没有开放，请稍后再试。</span></div>
             ) : (
@@ -180,22 +212,25 @@ export function PayResultPage() {
   const mine = last?.no === no && last.via === 'web' && !!getToken();
   const waiting = o?.status === 'pending' && tries < MAX_POLL;
 
-  let icon = 'clock', cls = 'warn', title = '正在确认付款结果…', text = '付款成功后一般几秒钟就到账，请稍等。';
+  // A thank-you payment ("谢媒") comes back to this same page: other words, other way back
+  const thanks = o?.biz === 'thanks';
+  const again = thanks ? '付一次' : '充值';
+  let icon = 'clock', cls = 'warn', title = '正在确认付款结果…', text = thanks ? '付款成功后一般几秒钟就能确认，请稍等。' : '付款成功后一般几秒钟就到账，请稍等。';
   if (err) {
     icon = 'info'; title = '查不到这笔订单'; text = err;
   } else if (o?.status === 'paid') {
-    icon = 'check'; cls = 'ok'; title = '充值成功'; text = `到账 ${o.beans} 牵豆（付款 ¥${o.amount}）`;
+    icon = 'check'; cls = 'ok'; title = thanks ? '谢谢你' : '充值成功'; text = thanks ? `谢媒 ¥${o.amount} 已收到。祝你们幸福。` : `到账 ${o.beans} 牵豆（付款 ¥${o.amount}）`;
   } else if (o?.status === 'pending' && !waiting) {
-    title = '还没有收到付款结果'; text = '如果已经付了款，点「再查一次」；还没付的话，回去重新充值就行。';
+    title = '还没有收到付款结果'; text = `如果已经付了款，点「再查一次」；还没付的话，回去重新${again}就行。`;
   } else if (o?.status === 'closed') {
-    icon = 'x'; title = '订单已关闭'; text = '超过 15 分钟没有付款，这一单关掉了。没付的话重新充值就行；已经扣了款的话点「再查一次」，还不对请联系客服。';
+    icon = 'x'; title = '订单已关闭'; text = `超过 15 分钟没有付款，这一单关掉了。没付的话重新${again}就行；已经扣了款的话点「再查一次」，还不对请联系客服。`;
   } else if (o?.status === 'refunded' || o?.status === 'part_refund') {
     icon = 'info'; title = o.status === 'refunded' ? '这笔订单已退款' : '这笔订单已部分退款'; text = `已退 ¥${o.refunded}，原路退回付款的支付宝。`;
   }
 
   return (
     <div className="hn-page">
-      <Head title="充值牵豆" />
+      <Head title={thanks ? '谢媒' : '充值牵豆'} />
       <div className="hn-scroll" style={{ paddingBottom: 30 }}>
         <div style={{ padding: '56px 30px 0', textAlign: 'center' }}>
           <span className={`hn-sq ${cls} lg`} style={{ margin: '0 auto', width: 60, height: 60, borderRadius: 20 }}><Ic n={icon} s={28} /></span>
@@ -205,8 +240,8 @@ export function PayResultPage() {
         </div>
         <div className="hn-pad" style={{ marginTop: 28 }}>
           {mine
-            ? <button className="hn-btn" onClick={() => nav('/ai-fee', { replace: true })}>{o?.status === 'paid' ? '看看我的牵豆' : '回到我的牵豆'}</button>
-            : <div className="hn-glass" style={{ padding: '13px 16px', fontSize: 13.5, lineHeight: 1.7, textAlign: 'center' }}>{o?.status === 'paid' ? '现在可以回到 App（或者刚才的页面）了，牵豆会自动刷新。' : '可以回到 App（或者刚才的页面）重新充值。'}</div>}
+            ? <button className="hn-btn" onClick={() => nav(thanks ? '/marry' : '/ai-fee', { replace: true })}>{thanks ? '回去看看' : o?.status === 'paid' ? '看看我的牵豆' : '回到我的牵豆'}</button>
+            : <div className="hn-glass" style={{ padding: '13px 16px', fontSize: 13.5, lineHeight: 1.7, textAlign: 'center' }}>{thanks ? '现在可以回到 App（或者刚才的页面）了。' : o?.status === 'paid' ? '现在可以回到 App（或者刚才的页面）了，牵豆会自动刷新。' : '可以回到 App（或者刚才的页面）重新充值。'}</div>}
           {!waiting && o?.status !== 'paid' && no && (
             <button className="hn-btn ghost" style={{ marginTop: 12 }} onClick={() => { setErr(''); setO(null); setTries(0); setRound((n) => n + 1); }}><Ic n="refresh" s={15} />再查一次</button>
           )}

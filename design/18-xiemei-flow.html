@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一线牵 · 结婚确认、谢媒、推荐奖励：流程图</title>
+<!--
+  A flow chart for the owner to confirm before anything is built (2026-12-12). Not product code. Open it in a browser.
+  Rules already published on the landing page (web/public/welcome.html) and taken as given here:
+    both people confirm "we got married" before the thank-you entry appears; the amount is up to the payer, paying nothing is fine;
+    thanking buys no exposure and no feature; the referrer gets a share (default 70%) of what the platform actually received;
+    only the direct referrer counts (one level).
+  Everything marked "要你定" is NOT decided yet; the text next to it is only a suggestion.
+-->
+<style>
+  :root { --rose: #ff3d63; --coral: #ff8469; --grad: linear-gradient(135deg, #ff3d63, #ff8469); --ink: #2b1c22; --ink2: #8c7d83; --line: rgba(43, 28, 34, .1); --cream: #fff8f4; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: linear-gradient(160deg, #fdecef, #f3eefb 50%, #fef2e6); color: var(--ink); font: 14px/1.7 "PingFang SC", "Microsoft YaHei UI", sans-serif; padding: 28px 0 60px; }
+  .wrap { width: 1080px; margin: 0 auto; }
+  h1 { font-size: 24px; }
+  .lead { color: #6d5f65; margin-top: 8px; }
+  h2 { font-size: 19px; margin: 34px 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2 b { display: inline-flex; width: 30px; height: 30px; border-radius: 15px; background: var(--grad); color: #fff; font-size: 15px; align-items: center; justify-content: center; }
+  .card { background: rgba(255, 255, 255, .86); border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(120, 40, 70, .08); }
+
+  /* swim lanes */
+  .lanes { display: grid; grid-template-columns: 74px repeat(5, 1fr); gap: 0; background: rgba(255, 255, 255, .86); border-radius: 18px; overflow: hidden; box-shadow: 0 10px 30px rgba(120, 40, 70, .08); }
+  .lanes > div { padding: 9px 9px; border-bottom: 1px solid var(--line); border-right: 1px dashed var(--line); min-height: 20px; }
+  .lanes > div:nth-child(6n) { border-right: 0; }
+  .head { font-weight: 700; text-align: center; background: #fff; position: sticky; top: 0; font-size: 13.5px; }
+  .head small { display: block; font-weight: 400; color: var(--ink2); font-size: 11.5px; }
+  .phase { grid-column: 1 / -1; background: var(--grad); color: #fff; font-weight: 700; padding: 7px 14px !important; font-size: 13.5px; border-right: 0 !important; }
+  .no { text-align: center; color: var(--ink2); font-weight: 700; font-size: 13px; }
+  .step { border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.6; border: 1.5px solid; background: #fff; }
+  .step b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .u { border-color: #ff9fb3; background: #fff5f7; }
+  .s { border-color: #9db8f0; background: #f4f7ff; }
+  .r { border-color: #f0c27a; background: #fff9ee; }
+  .a { border-color: #a9d8b5; background: #f3fbf5; }
+  .go { color: var(--ink2); font-size: 12px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .go::before { content: "→"; color: var(--rose); font-weight: 700; margin-right: 4px; }
+  .go.back::before { content: "←"; }
+  .end { color: var(--ink2); font-size: 12px; margin-top: 4px; }
+  .ask { display: inline-block; background: #ffe9a8; color: #6b4a00; border-radius: 6px; padding: 0 6px; font-size: 11.5px; font-weight: 700; margin-left: 2px; }
+
+  .legend { display: flex; gap: 14px; margin: 0 0 10px; font-size: 12.5px; color: #4b3d43; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; border: 1.5px solid; margin-right: 5px; vertical-align: -1px; font-style: normal; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink2); font-weight: 600; white-space: nowrap; }
+  td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .q { counter-reset: q; }
+  .q tr td:first-child { width: 26px; color: var(--rose); font-weight: 700; }
+  .sug { color: #1f7a3d; font-weight: 600; }
+  ul { padding-left: 18px; }
+  li { margin-bottom: 4px; }
+  .muted { color: var(--ink2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>结婚确认、谢媒、推荐奖励：流程图</h1>
+  <p class="lead">给你确认用的，不是产品代码。已经在介绍页上公开写过的规矩直接照用：<b>两个人都确认「我们结婚了」才出现谢媒入口；金额自己定，不给也行；谢媒不换任何曝光或功能；推荐人拿平台实际收到的 70%（默认）；只算直接推荐的一级。</b><br>带 <span class="ask">要你定</span> 的地方还没定，旁边写的只是我的建议，汇总在第 4 节。</p>
+
+  <h2><b>1</b>一图看完</h2>
+  <div class="legend">
+    <span><i class="u" style="background:#fff5f7;border-color:#ff9fb3"></i>用户在 App / 网页里做的</span>
+    <span><i style="background:#f4f7ff;border-color:#9db8f0"></i>服务器自动做的</span>
+    <span><i style="background:#fff9ee;border-color:#f0c27a"></i>推荐人看到 / 做的</span>
+    <span><i style="background:#f3fbf5;border-color:#a9d8b5"></i>平台后台（人工）</span>
+  </div>
+  <div class="lanes">
+    <div class="head">步骤</div>
+    <div class="head">用户 A<small>先点的那一位</small></div>
+    <div class="head">用户 B<small>A 的对象</small></div>
+    <div class="head">服务器</div>
+    <div class="head">A 的推荐人<small>当初把 A 带来的人</small></div>
+    <div class="head">平台后台<small>管理员</small></div>
+
+    <div class="phase">第一段　结婚确认：两个人都点了才算</div>
+
+    <div class="no">1</div>
+    <div><div class="step u"><b>点「我们结婚了」</b>入口在和 B 的聊天页右上角「···」里。只有互相喜欢的两个人之间才有这个入口。</div></div>
+    <div class="go">交给服务器</div>
+    <div><div class="step s"><b>核对、记下来</b>两人确实互相喜欢；两人都没有和别人确认过结婚。记一条「A 已确认，等 B」。</div></div>
+    <div></div><div></div>
+
+    <div class="no">2</div>
+    <div></div>
+    <div><div class="step u"><b>收到提醒和手机推送</b>「A 说你们结婚了，是真的吗？」<br>点「是的」或「不是」。</div></div>
+    <div class="go back">提醒 B</div>
+    <div></div><div></div>
+
+    <div class="no">3</div>
+    <div><div class="step u"><b>B 点了「不是」/ 30 天没回应</b>A 收到「对方没有确认」。这一条作废，以后可以重新发起。<div class="end">到此结束，没有谢媒入口。</div></div></div>
+    <div></div>
+    <div><div class="step s"><b>B 点了「是的」→ 记成「已结婚」</b>记下日期。两个人从推荐里拿掉：不再推荐给别人，也不再给他们推荐别人 <span class="ask">要你定 ③</span><br>聊天、动态照常能用。</div></div>
+    <div></div><div></div>
+
+    <div class="no">4</div>
+    <div><div class="step u"><b>看到祝福页</b>下面有「谢媒」入口，旁边写明：自愿、金额自己定、不换任何功能、付了不退。</div></div>
+    <div><div class="step u"><b>看到祝福页</b>和 A 一样。两个人各谢各的，互不相干。</div></div>
+    <div class="go back">通知两个人</div>
+    <div></div><div></div>
+
+    <div class="phase">第二段　谢媒：自愿，可以不谢，也可以以后再谢</div>
+
+    <div class="no">5</div>
+    <div><div class="step u"><b>点「谢媒」，自己填金额</b>1～20000 元 <span class="ask">要你定 ④</span>，可以谢多次。也可以点「以后再说」，入口一直留着。</div></div>
+    <div><div class="step u"><b>B 谢不谢是 B 的事</b>B 谢了，奖励给的是 <b style="display:inline">B 的</b>推荐人，流程一样。</div></div>
+    <div><div class="step s"><b>建一张谢媒订单</b>收款方是平台。</div></div>
+    <div></div><div></div>
+
+    <div class="no">6</div>
+    <div><div class="step u"><b>付款</b>网页、安卓：支付宝（和充值牵豆同一套收银流程）。<br>iPhone App 里：不出付款入口 <span class="ask">要你定 ①</span></div></div>
+    <div></div>
+    <div><div class="step s"><b>只认支付宝发给服务器的到账通知</b>收到了才算付了，页面跳回来带的参数不算。</div></div>
+    <div></div><div></div>
+
+    <div class="no">7</div>
+    <div><div class="step u"><b>到账页：「谢谢你」</b>我的谢媒记录里多一条。</div></div>
+    <div></div>
+    <div><div class="step s"><b>订单变成「已付」</b>后台订单页多一笔「谢媒」。</div></div>
+    <div></div><div></div>
+
+    <div class="phase">第三段　推荐奖励：平台从收到的谢媒里分给推荐人</div>
+
+    <div class="no">8</div>
+    <div></div><div></div>
+    <div><div class="step s"><b>A 有推荐人吗？</b>没有 → 这笔全归平台，到此结束。<br>有 → 记一笔奖励 = 实际收到的 × 推荐人的比例（默认 70%，单独设过的按单独设的；按付款那一刻的比例算，以后改比例不重算）<span class="ask">要你定 ⑤</span></div></div>
+    <div class="go">提醒推荐人</div>
+    <div></div>
+
+    <div class="no">9</div>
+    <div></div><div></div><div></div>
+    <div><div class="step r"><b>收到提醒和手机推送</b>「你推荐的人结婚并谢媒了，奖励 xx 元」。不说谢媒的人是谁 <span class="ask">要你定 ⑥</span><br>在「推荐链接和海报」页能看到奖励明细。<br>还没传收款码的：提示去「收款方式」传，审核通过才能发。</div></div>
+    <div><div class="step a"><b>「推荐奖励」列表里多一条</b>状态：等收款码 / 待发放。</div></div>
+
+    <div class="no">10</div>
+    <div></div><div></div><div></div>
+    <div class="go back">通知推荐人</div>
+    <div><div class="step a"><b>人工打款</b>管理员扫推荐人的收款码把钱打过去，在后台点「已打款」，可以传一张截图 <span class="ask">要你定 ②</span></div></div>
+
+    <div class="no">11</div>
+    <div></div><div></div><div></div>
+    <div><div class="step r"><b>点「收到了」</b>7 天没点就自动算收到。没收到可以点「没收到」，交给平台处理。</div></div>
+    <div><div class="step a"><b>这一笔结清</b>有人点了「没收到」的，排在最上面。</div></div>
+  </div>
+
+  <h2><b>2</b>钱怎么算（举个例子）</h2>
+  <div class="two">
+    <div class="card">
+      <table>
+        <tr><th>A 谢媒付了</th><td class="n">1000.00 元</td></tr>
+        <tr><th>支付宝收的手续费（先按 0.6% 画的，费率以你的商户后台为准）</th><td class="n">− 6.00 元</td></tr>
+        <tr><th>平台实际收到</th><td class="n">994.00 元</td></tr>
+        <tr><th>A 的推荐人的比例</th><td class="n">70%</td></tr>
+        <tr><th><b>推荐奖励</b>（994 × 70%，算到分，零头舍掉）</th><td class="n"><b>695.80 元</b></td></tr>
+        <tr><th>平台留下</th><td class="n">298.20 元</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <ul>
+        <li>B 没谢媒：B 的推荐人没有奖励。B 谢了：奖励给 <b>B 的</b>推荐人，和 A 的推荐人无关。</li>
+        <li>A 没有推荐人：1000 元扣掉手续费全归平台。</li>
+        <li>A 谢了两次：每一次各算各的。</li>
+        <li>只算直接推荐的一级：A 的推荐人的推荐人，什么都没有。</li>
+        <li>推荐人的账号被封了、或者已经并号作废了：这笔奖励先挂着，后台人工处理。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2><b>3</b>每样东西有哪几种状态</h2>
+  <div class="card">
+    <table>
+      <tr><th>结婚确认</th><td>等对方确认 → 已结婚 ｜ 对方说不是 ｜ 30 天没回应作废。已结婚以后自己不能撤销，要撤找平台（后台能撤；已经付的谢媒不退）<span class="ask">要你定 ⑦</span></td></tr>
+      <tr><th>谢媒订单</th><td>待付款 → 已付 ｜ 没付、超时关闭。付了不退。</td></tr>
+      <tr><th>推荐奖励</th><td>等收款码（推荐人还没传、或者没通过审核）→ 待发放 → 已打款 → 已收到 ｜ 推荐人说没收到 → 平台处理 ｜ 挂起（推荐人账号有问题）</td></tr>
+    </table>
+  </div>
+
+  <h2><b>4</b>要你定的 7 件事</h2>
+  <div class="card">
+    <table class="q">
+      <tr><td>①</td><td><b>iPhone App 里出不出谢媒的付款入口？</b><br><span class="sug">建议：这一版不出。</span>iPhone App 里只有结婚确认和祝福页，不出付款入口，也不提示去别处付。原因：苹果不允许 App 里用支付宝收这种钱，也不允许引导用户到外面付；要在 iPhone 里收只能用内购，那样金额只能是固定的几档、不能自己填，苹果还要抽成。网页和安卓照常能付。</td></tr>
+      <tr><td>②</td><td><b>奖励怎么发到推荐人手里？</b><br><span class="sug">建议：人工打款。</span>管理员扫推荐人的收款码（现成的「收款方式」，已经有审核），打完在后台点「已打款」。不做自动转账、不做提现：那要另外向支付宝申请转账产品，以后量大了再接。</td></tr>
+      <tr><td>③</td><td><b>确认结婚以后，两个人要不要从推荐里拿掉？</b><br><span class="sug">建议：拿掉。</span>不再把他们推荐给别人，也不再给他们推荐别人；别人不能再对他们点喜欢。聊天、动态、相亲活动、旅行照常。</td></tr>
+      <tr><td>④</td><td><b>谢媒的金额范围？</b><br><span class="sug">建议：1～20000 元，整数，可以谢多次。</span>页面上给几个快捷数（比如 66、188、520、888、1888）再加一个自己填。</td></tr>
+      <tr><td>⑤</td><td><b>「实际收到的」怎么算？</b><br><span class="sug">建议：付的钱 − 支付宝手续费。</span>手续费率做成后台的一个设置（你的商户费率是多少我不知道，要你告诉我；没设就按 0 算，也就是直接按付的钱算）。</td></tr>
+      <tr><td>⑥</td><td><b>推荐人看不看得到是谁谢的媒？</b><br><span class="sug">建议：看不到名字。</span>只显示「你推荐的一位用户结婚并谢媒了」、金额和奖励。结婚、谢了多少是别人的私事。</td></tr>
+      <tr><td>⑦</td><td><b>结婚确认要不要传结婚证？点错了怎么办？</b><br><span class="sug">建议：不用传。</span>谢媒是自愿掏自己的钱，造假没有好处（推荐人只拿回七成）。点错了自己不能撤，找平台在后台撤销。</td></tr>
+    </table>
+  </div>
+
+  <h2><b>5</b>这一版不做的、谁来做</h2>
+  <div class="two">
+    <div class="card">
+      <b>不做</b>
+      <ul>
+        <li>iPhone 里用内购谢媒（见 ①）。</li>
+        <li>奖励自动转账、提现（见 ②）。</li>
+        <li>谢媒退款：付了不退，页面上写明。</li>
+        <li>多级奖励：永远只算直接推荐的一级。</li>
+        <li>催谢媒：除了祝福页上那个入口，不发任何「还没谢媒」的提醒。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <b>谁来做</b>
+      <ul>
+        <li>服务器、网页（结婚确认、祝福页、谢媒页、奖励明细）、后台（结婚记录、推荐奖励列表）、iPhone App 的入口：Mac 这边做。</li>
+        <li>安卓 App 的聊天页是原生写的，入口那一行要 Windows 那边加；加之前安卓用户可以从网页进。</li>
+        <li>要加 2 张表：结婚确认、推荐奖励。谢媒的钱记在现有的订单表里。<span class="muted">加表前会把字段列给你看。</span></li>
+      </ul>
+    </div>
+  </div>
+</div>
+</body>
+</html>

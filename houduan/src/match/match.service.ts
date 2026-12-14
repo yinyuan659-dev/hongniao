@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AiGatewayService, AiPayException } from '../ai/ai-gateway.service';
 import { ConnectionRegistry } from '../im/connection.registry';
 import { clip, offlinePush } from '../push/push.rules';
+import { marriedAmong } from '../common/marry-gate';
 import { ImService } from '../im/im.service';
 import { normalize } from '../hn/deep.service';
 import { MatchConfig, getMatchConfig, nextRecAt, profileReady, recDay, relationOf } from '../common/chat-gate';
@@ -94,9 +95,11 @@ export class MatchService {
     const text = new Map(reasons.filter((r) => r.text).map((r) => [r.targetId.toString(), r.text]));
 
     // 被封号、被隐藏、后来对我点了不合适的人，从今天的列表里拿掉
+    // Also gone: people who have confirmed a marriage since they were picked (common/marry-gate.ts)
+    const marriedNow = await marriedAmong(this.prisma, ids);
     const shown = recs
       .map((r) => people.get(r.targetId.toString()))
-      .filter((p): p is Loaded => !!p && p.user.status === 0 && !p.user.hidden)
+      .filter((p): p is Loaded => !!p && p.user.status === 0 && !p.user.hidden && !marriedNow.has(p.id.toString()))
       .filter((p) => !['pass', 'end'].includes(theirKind.get(p.id.toString()) ?? ''));
 
     // 还没表态、理由还没写过的：让 AI 写（看推荐的人付钱；没有余额也没有 Key 就写不成，只显示共同点）
@@ -167,7 +170,11 @@ export class MatchService {
       select: { id: true },
     });
     if (!users.length) return [];
-    const ids = users.map((u) => u.id);
+    // Confirmed couples are out of the pool: a married person gets no new recommendations and is not recommended to anyone
+    const married = await marriedAmong(this.prisma, [me.id, ...users.map((u) => u.id)]);
+    if (married.has(me.id.toString())) return [];
+    const ids = users.map((u) => u.id).filter((id) => !married.has(id.toString()));
+    if (!ids.length) return [];
     const [people, mine, theirs, before] = await Promise.all([
       this.load(ids),
       this.prisma.matchAction.findMany({ where: { userId: me.id, targetId: { in: ids } }, select: { targetId: true, kind: true } }),
@@ -219,6 +226,10 @@ export class MatchService {
     if (mine?.kind === 'end' || theirs?.kind === 'end') throw new BadRequestException('你们已经结束联系了');
 
     if (mine?.kind !== 'like') {
+      // A new like is not possible once either side has confirmed a marriage (an existing mutual like — the couple itself — is untouched)
+      const married = await marriedAmong(this.prisma, [userId, targetId]);
+      if (married.has(userId.toString())) throw new MatchException('married', '你已经确认结婚了，不能再喜欢别人');
+      if (married.has(targetId.toString())) throw new MatchException('married', 'TA 已经结婚了');
       // 每日推荐里的人、回应对方的喜欢：不占名额。其余的每天最多 dailyLikes 个，取消喜欢不退
       const back = theirs?.kind === 'like';
       const free = back || !!rec || mine?.quotaDay === day;

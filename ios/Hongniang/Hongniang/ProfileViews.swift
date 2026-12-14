@@ -22,6 +22,10 @@ struct MeView: View {
     @State private var needKyc = false
     /// 能登录这个账号的设备有几台；nil = 还没取到
     @State private var deviceCount: Int?
+    /// Referral rewards (web page /rewards): nil = no row (feature off and nothing earned); otherwise the amount not paid out yet
+    @State private var rewardsWaiting: String?
+    /// In a confirmed marriage: shows the row that opens the congratulation page (web /marry)
+    @State private var married = false
     /// 取消「听服务器推送」用（见下面的 .task）
     @State private var removeListener: (() -> Void)?
 
@@ -50,6 +54,11 @@ struct MeView: View {
                         if let w: AiWalletBrief = try? await Api.request("/ai-wallet") { aiBalance = w.balance }
                         if let k: KycStatusBrief = try? await Api.request("/kyc/status") { needKyc = (k.required ?? false) && !(k.realname ?? false) }
                         if let d: DeviceListBrief = try? await Api.request("/devices") { deviceCount = d.devices?.count }
+                        // Marriage / referral rewards: rows appear only when there is something behind them
+                        if let m: MarryMineBrief = try? await Api.request("/marry/mine") { married = m.married != nil }
+                        if let r: RewardsBrief = try? await Api.request("/marry/rewards") {
+                            rewardsWaiting = (r.on == true || !(r.list ?? []).isEmpty) ? (r.waiting ?? "0.00") : nil
+                        }
                     }
                 }
                 // An App Store purchase was credited (also ones delivered late, see IapCenter.swift): fetch the balance again
@@ -211,6 +220,14 @@ struct MeView: View {
                 navRow("link", .purple, t("me.inviteCard"), route: .inviteCard, first: true)
                 // My inviter (web page): people who registered in the App fill in the inviter's 6-digit ID here; binds once, never changes
                 navRow("person.2.fill", .orange, "我的邀请人", route: .web("/inviter"))
+                // Referral rewards: what I earned when people I referred married and paid a thank-you (paid out by the platform by hand)
+                if let w = rewardsWaiting {
+                    navRow("gift.fill", Self.green, "推荐奖励", value: (Double(w) ?? 0) > 0 ? "待发 ¥\(w)" : nil, route: .web("/rewards"))
+                }
+                // Both confirmed "we got married": the congratulation page. Nothing can be paid inside the iPhone App.
+                if married {
+                    navRow("heart.fill", Theme.accent, "我们结婚了", route: .web("/marry"))
+                }
             }
             meGroup(t("me.group.settings"), footer: settingsFooter(u)) {
                 // 相亲资料 = AI 红娘的那页问答（头像 / 昵称 / 照片墙在最上面那张卡里改）

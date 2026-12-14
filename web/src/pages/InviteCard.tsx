@@ -30,6 +30,8 @@ export function InviteCardPage() {
   const [qr, setQr] = useState('');
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
+  /** Referral rewards are switched on (or I already have some): the note below becomes a way into /rewards */
+  const [rewardsOn, setRewardsOn] = useState(false);
   const isLeader = !!user?.isLeader;
 
   useEffect(() => {
@@ -37,6 +39,7 @@ export function InviteCardPage() {
       setInfo(r);
       setQr(await QRCode.toDataURL(r.link, { width: 480, margin: 1 }));
     }).catch((e) => setErr(e.message || t('common.loadFailed')));
+    api<{ on: boolean; list: unknown[] }>('/marry/rewards').then((r) => setRewardsOn(r.on || r.list.length > 0)).catch(() => {});
   }, []);
 
   const flash = (s: string) => { setToast(s); setTimeout(() => setToast(''), 1500); };
@@ -94,7 +97,9 @@ export function InviteCardPage() {
                 </div>
               ))}
             </div>
-            <div data-info="invite-reward" style={{ marginTop: 8, fontSize: 11, color: 'var(--text-3)', lineHeight: 1.6, textAlign: 'center' }}>{t('invite.rewardNote')}</div>
+            {rewardsOn
+              ? <div data-info="invite-reward-on" onClick={() => nav('/rewards')} style={{ marginTop: 8, fontSize: 12, color: 'var(--text-2)', lineHeight: 1.6, textAlign: 'center' }}>{t('invite.rewardOn')} <b style={{ color: 'var(--accent)' }}>{t('invite.rewardOpen')}</b></div>
+              : <div data-info="invite-reward" style={{ marginTop: 8, fontSize: 11, color: 'var(--text-3)', lineHeight: 1.6, textAlign: 'center' }}>{t('invite.rewardNote')}</div>}
             {info.recent.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 6 }}>{t('invite.joinedViaMe')}</div>

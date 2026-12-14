@@ -11,6 +11,8 @@ import { PayService } from './pay.service';
 import { PayeeService } from './payee.service';
 import { TripPayAdminController, TripPayController } from './trip-pay.controller';
 import { TripPayService } from './trip-pay.service';
+import { MarryAdminController, MarryController } from '../marry/marry.controller';
+import { MarryService } from '../marry/marry.service';
 
 /**
  * 支付。
@@ -19,10 +21,12 @@ import { TripPayService } from './trip-pay.service';
  *           推送用 ImModule 的连接表，收款码和付款截图放在 UploadModule 的私有存储里。
  *   iPhone 内购（充牵豆）：服务器这一半——iap.rules.ts（核对苹果凭证）、iap.core.ts（流程）、iap.service.ts、iap.controller.ts。
  *           App 里调苹果购买的那一半在 iOS 工程里（Mac 那边做），两边的约定见 ios/对接约定-内购与推送.md。
+ *   Marriage confirmation, thank-you payments ("谢媒"), referral rewards (2026-12-12): src/marry/, registered here because a thank-you
+ *           is a platform order settled by pay.core.ts and the reward is written when that order is paid.
  */
 @Module({
   imports: [AuthModule, AiModule, ImModule, UploadModule],
-  controllers: [PayController, PayAdminController, TripPayController, TripPayAdminController, IapController, IapAdminController],
-  providers: [PayService, PayeeService, TripPayService, IapService, AdminGuard],
+  controllers: [PayController, PayAdminController, TripPayController, TripPayAdminController, IapController, IapAdminController, MarryController, MarryAdminController],
+  providers: [PayService, PayeeService, TripPayService, IapService, MarryService, AdminGuard],
 })
 export class PayModule {}

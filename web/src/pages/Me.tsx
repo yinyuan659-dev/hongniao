@@ -88,6 +88,9 @@ export function MePage() {
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
   /** Who invited me; null = not loaded yet (the row then shows no value) */
   const [inviter, setInviter] = useState<{ bound: boolean; inviter: { nickname: string } | null } | null>(null);
+  const [married, setMarried] = useState(false);
+  /** null = no row; otherwise the amount not paid out yet */
+  const [rewards, setRewards] = useState<string | null>(null);
   /** 并号后回到原来的账号时的一次性提示 */
   const [flash, setFlash] = useState('');
 
@@ -100,6 +103,9 @@ export function MePage() {
     api<{ required: boolean; realname: boolean }>('/kyc/status').then(setKyc).catch(() => {});
     api<{ devices: unknown[] }>('/devices').then((r) => setDeviceCount(r.devices.length)).catch(() => {});
     api<{ bound: boolean; inviter: { nickname: string } | null }>('/app/invite/inviter').then(setInviter).catch(() => {});
+    // Marriage / referral rewards (pages/Marry.tsx): rows appear only when there is something behind them
+    api<{ on: boolean; married: unknown }>('/marry/mine').then((m) => setMarried(!!m.married)).catch(() => {});
+    api<{ on: boolean; list: unknown[]; waiting: string }>('/marry/rewards').then((r) => setRewards(r.on || r.list.length > 0 ? r.waiting : null)).catch(() => {});
     // 并号后回到原来的账号：顶上提示一次
     try {
       const f = sessionStorage.getItem(FLASH_KEY);
@@ -252,6 +258,8 @@ export function MePage() {
         <Cell icon="users" color="#ff9f0a" title={t('me.inviter')} onClick={() => nav('/inviter')}>
           <Val value={inviter === null ? undefined : inviter.bound ? inviter.inviter?.nickname ?? '' : t('me.inviterNone')} />
         </Cell>
+        {rewards !== null && <Cell icon="wallet" color="#12b76a" title="推荐奖励" onClick={() => nav('/rewards')}><Val value={Number(rewards) > 0 ? `待发 ¥${rewards}` : undefined} /></Cell>}
+        {married && <Cell icon="heart" color="#ff3d63" title="我们结婚了" onClick={() => nav('/marry')}><Val /></Cell>}
       </div>
 
       <div className="me-gh">{t('me.group.settings')}</div>

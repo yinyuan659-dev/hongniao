@@ -71,6 +71,25 @@ export async function payByTicket(ticket: string, yuan: number): Promise<void> {
   location.href = r.url;
 }
 
+/** A thank-you payment ("谢媒", pages/Marry.tsx) from a signed-in page in a normal browser: create the order, go to Alipay */
+export async function payThanks(yuan: number): Promise<void> {
+  const r = await api<PayStart>('/pay/thanks', { method: 'POST', body: { yuan, client: 'web' } });
+  rememberOrder(r.orderNo, 'web');
+  location.href = r.url;
+}
+
+/** WeChat / the Android App cannot pay in place: ask for a ticket that lets the phone's browser pay a thank-you for this account */
+export function thanksTicket(): Promise<{ ticket: string; url: string }> {
+  return api<{ ticket: string; url: string }>('/pay/ticket', { method: 'POST', body: { for: 'thanks' } });
+}
+
+/** The ticket page pays a thank-you for the account on the ticket */
+export async function payThanksByTicket(ticket: string, yuan: number): Promise<void> {
+  const r = await api<PayStart>('/pay/ticket/thanks', { method: 'POST', body: { ticket, yuan } });
+  rememberOrder(r.orderNo, 'ticket');
+  location.href = r.url;
+}
+
 /**
  * 安卓 App：让 App 用手机的系统浏览器打开一个网址（只开我们自己的域名，App 那边会再检查一遍）。
  * 老版本的 App 没有这个动作，返回 false，调用方改成让用户自己复制链接。

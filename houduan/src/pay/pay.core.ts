@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Logger, NotFoundException } fr
 import type { PayOrder } from '@prisma/client';
 import type { AlipayClient } from './alipay.client';
 import { checkNotify, creditKey, fenToYuan, isIosApp, isNo, MICRO_PER_FEN, newNo, ORDER_EXPIRE_MIN, PAY_CHANNELS, PayChannel, TOPUP_AMOUNTS } from './pay.rules';
+import { THANKS_MAX_YUAN, THANKS_MIN_YUAN, thanksFen } from '../marry/marry.rules';
 
 /**
  * 支付的核心流程：下单、通知入账、查单兜底、到点关单。**没有退款**（见下面「钱的规矩」最后一条）。
@@ -25,7 +26,7 @@ export const CLOSE_GRACE_MS = 60_000;
 export const GIVE_UP_MS = 30 * 60_000;
 
 export interface NewOrder {
-  orderNo: string; userId: bigint; biz: string; channel: string; amount: number; creditMicro: bigint;
+  orderNo: string; userId: bigint; biz: string; /** what the order is about (thanks: the marriage id); 0 for a top-up */ bizId?: bigint; channel: string; amount: number; creditMicro: bigint;
   expireAt: Date; title: string; ip: string; client: string; ua: string;
 }
 
@@ -59,6 +60,12 @@ export interface PayDeps {
   alipay: () => Pick<AlipayClient, 'appId' | 'sellerId' | 'payUrl' | 'verifyNotify' | 'query' | 'close'> | null;
   /** 后台的充值开关 */
   topupOn: () => Promise<boolean>;
+  /**
+   * Thank-you payments ("谢媒", biz = thanks; src/marry/). Not given = thank-you orders cannot be created or settled.
+   *   gate: may this person pay a thank-you now (feature on, in a confirmed marriage)? Returns the marriage id, throws otherwise.
+   *   paid: the order was paid — write the referrer's reward. Called before the order is marked paid, possibly more than once.
+   */
+  thanks?: { gate(userId: bigint): Promise<bigint>; paid(order: PayOrder): Promise<unknown> };
   /** 占一个位子（Redis SET NX EX）：占到了返回 true。用来防同一件事同时做两遍 */
   lock: (key: string, sec: number) => Promise<boolean>;
   /** 网站地址（https://gphnai.com），拼通知地址和跳回地址用 */
@@ -131,6 +138,37 @@ export class PayCore {
     return { orderNo: order.orderNo, url, amount: fenToYuan(order.amount), expireAt: order.expireAt };
   }
 
+  /**
+   * A thank-you payment ("谢媒"): the payer chooses the amount (whole yuan within the limits), pays through the same Alipay
+   * flow as a top-up; nothing is credited to the payer. Only someone in a confirmed marriage can pay (deps.thanks.gate).
+   * Not tied to the top-up switch. Not available inside the iPhone App (same reason as top-ups).
+   */
+  async createThanks(userId: bigint, yuan: unknown, channel: string, meta: { ip: string; ua: string; client: string }): Promise<{ orderNo: string; url: string; amount: string; expireAt: Date }> {
+    const alipay = this.d.alipay();
+    if (!alipay || !this.d.thanks) throw new BadRequestException({ message: '现在还不能谢媒', reason: 'pay_off' });
+    if (meta.client === 'ios_app' || isIosApp(meta.ua)) throw new ForbiddenException('这里不能付款');
+    const amount = thanksFen(yuan);
+    if (amount === null) throw new BadRequestException(`金额要在 ${THANKS_MIN_YUAN}～${THANKS_MAX_YUAN} 元之间，填整数`);
+    if (!PAY_CHANNELS.includes(channel as PayChannel)) throw new BadRequestException('付款方式不对');
+    const marriageId = await this.d.thanks.gate(userId);
+    const now = this.now();
+    let order = await this.d.store.reusable(userId, 'thanks', channel, amount, new Date(now.getTime() + 3 * 60_000));
+    if (!order) {
+      order = await this.d.store.createOrder({
+        orderNo: newNo('P', now), userId, biz: 'thanks', bizId: marriageId, channel, amount, creditMicro: 0n,
+        expireAt: new Date(now.getTime() + ORDER_EXPIRE_MIN * 60_000),
+        title: '一线牵 谢媒',
+        ip: meta.ip.slice(0, 64), client: meta.client.slice(0, 16), ua: meta.ua.slice(0, 300),
+      });
+    }
+    const back = `${this.d.siteBase}/pay-return.html`;
+    const url = alipay.payUrl(channel as PayChannel, {
+      orderNo: order.orderNo, amountFen: order.amount, subject: order.title, expireAt: order.expireAt,
+      notifyUrl: `${this.d.siteBase}/api/pay/alipay/notify`, returnUrl: back, quitUrl: back,
+    }, now);
+    return { orderNo: order.orderNo, url, amount: fenToYuan(order.amount), expireAt: order.expireAt };
+  }
+
   // ---------- 入账 ----------
 
   /**
@@ -142,6 +180,11 @@ export class PayCore {
     if (order.biz === 'topup') {
       if (order.creditMicro <= 0n) throw new Error(`订单 ${order.orderNo} 上没有到账的牵豆数`);
       added = (await this.d.wallet.credit(order.userId, Number(order.creditMicro), creditKey(order.orderNo), `支付宝 · ${fenToYuan(order.amount)} 元`)).added;
+    } else if (order.biz === 'thanks') {
+      // The referrer's reward is written first (one per order, repeat calls are harmless), then the order is marked paid:
+      // if this throws, the notification is answered "fail" and Alipay sends it again.
+      if (!this.d.thanks) throw new Error(`订单 ${order.orderNo} 是谢媒，但谢媒没有接上`);
+      await this.d.thanks.paid(order);
     }
     const now = this.now();
     // closed 也在里面：关了以后才收到付款成功的，钱已经收了，照样算付了

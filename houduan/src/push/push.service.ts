@@ -5,9 +5,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ConnectionRegistry } from '../im/connection.registry';
 import { ApnsClient, ApnsSender } from './apns.client';
 import { buildApns, PUSH_ENVS, PushEnv, PushNote, tokenIsDead, validToken } from './push.rules';
+import { PAY_NOTICE_KINDS } from '../pay/pay-notice';
 
-/** Notice kinds that count towards the unread total (the "notices" row on the messages tab; see event.service.ts NOTICE_KINDS) */
-const BADGE_NOTICE_KINDS = ['event', 'pay', 'payee'];
+/** Notice kinds that count towards the unread total (the "notices" row on the messages tab; same list as event.service.ts NOTICE_KINDS) */
+const BADGE_NOTICE_KINDS: string[] = ['event', ...PAY_NOTICE_KINDS];
 
 /**
  * Phone push (2026-12-12): keeps the device tokens (table push_device) and sends notifications through Apple (APNs).

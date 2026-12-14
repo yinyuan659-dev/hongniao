@@ -23,6 +23,9 @@ function stateOf(c: CodeView): [string, string, string] {
 }
 
 export function PayeePage() {
+  /** Referral rewards switched on (houduan/src/marry/): the last line below says so */
+  const [rewardsOn, setRewardsOn] = useState(false);
+  useEffect(() => { api<{ on: boolean }>('/marry/rewards').then((r) => setRewardsOn(r.on)).catch(() => {}); }, []);
   const nav = useNavigate();
   const back = useBack();
   const me = useApp((s) => s.user);
@@ -96,8 +99,8 @@ export function PayeePage() {
           </div>
           <div className="tp-li" style={{ cursor: 'default' }}>
             <Ic n="heart" s={18} style={{ color: 'var(--hn-rose)' }} />
-            <div className="hn-grow"><b>收推荐奖励</b><div className="hn-t3" style={{ marginTop: 2 }}>还没开放</div></div>
-            <span className="tp-st off">以后</span>
+            <div className="hn-grow"><b>收推荐奖励</b><div className="hn-t3" style={{ marginTop: 2 }}>{rewardsOn ? '你推荐的人结婚并谢媒以后，平台把奖励打到这里' : '还没开放'}</div></div>
+            {!rewardsOn && <span className="tp-st off">以后</span>}
           </div>
         </div>
         <div className="hn-t3" style={{ textAlign: 'center', marginTop: 14, lineHeight: 1.7, padding: '0 28px' }}>收款码只给要付钱给你的人看（约了你的线路的人），不会出现在你的领队页上。</div>

@@ -6,6 +6,30 @@ struct AiWalletBrief: Decodable {
 }
 
 /// GET /kyc/status 里用到的两项：后台要不要求先做实人认证、我做过没有
+/// GET /marry/with/:peerId — only what the chat menu needs
+struct MarryStateBrief: Decodable {
+    var on: Bool?
+    var mutual: Bool?
+    /// none | waiting | asked | confirmed | denied | taken
+    var state: String?
+}
+
+/// GET /marry/mine — only whether there is a confirmed marriage
+struct MarryMineBrief: Decodable {
+    struct Married: Decodable { var id: String? }
+    var on: Bool?
+    var married: Married?
+}
+
+/// GET /marry/rewards — only what the "Me" row needs
+struct RewardsBrief: Decodable {
+    struct Item: Decodable { var id: String? }
+    var on: Bool?
+    var list: [Item]?
+    /// Not paid out yet, in yuan ("695.80")
+    var waiting: String?
+}
+
 struct KycStatusBrief: Decodable {
     var required: Bool?
     var realname: Bool?

@@ -152,6 +152,8 @@
   "invite.saveHint": "Take a screenshot of this card, or long-press the QR code to save it, and send it to friends",
   "invite.appHint": "Did your friend sign up in the app directly? Ask them to open Hall → Travel, tap \"enter their ID\" and type your invite code {code}. It counts as your referral just the same.",
   "invite.rewardNote": "Referral rewards (after the person you referred marries and pays the thank-you fee) are still in development and are not being paid yet. The rules will be published when the feature launches.",
+  "invite.rewardOn": "When someone you referred marries and chooses to pay a thank-you, the platform pays you a share as a referral reward.",
+  "invite.rewardOpen": "See my referral rewards ›",
   "invite.bannerTitle": "{name} invited you to {app}",
   "invite.bannerSub": "Sign up here and they become your referrer (linked once)",
   "invite.bannerMore": "Learn more ›",

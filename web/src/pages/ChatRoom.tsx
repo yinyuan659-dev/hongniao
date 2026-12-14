@@ -355,6 +355,12 @@ export function ChatRoomPage() {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(loadRel, [state.targetId]);
+  /** Marriage confirmation (pages/Marry.tsx): the menu entry shows only while the feature is on and there is something to do or to see */
+  const [marry, setMarry] = useState<{ on: boolean; mutual: boolean; state: string } | null>(null);
+  useEffect(() => {
+    setMarry(null);
+    if (state.targetId) api<{ on: boolean; mutual: boolean; state: string }>(`/marry/with/${state.targetId}`).then(setMarry).catch(() => {});
+  }, [state.targetId]);
   /**
    * 对方是不是领队（单聊才问）。问的是领队页那个接口：不是领队回 404。
    * 和领队聊天（问线路、问集合）不是相亲：只要有一边是领队、两个人又没有互相喜欢，
@@ -875,6 +881,9 @@ export function ChatRoomPage() {
                 {state.targetId && (leaderChat && peerLeader === true
                   ? <div data-act="peer-leader" onClick={() => { setNavMenu(false); nav(`/trip/leader/${state.targetId}`); }}>看 TA 的领队页</div>
                   : <div data-act="peer-card" onClick={() => { setNavMenu(false); nav(`/u/${state.targetId}`); }}>看 TA 的画像</div>)}
+                {state.targetId && marry && (marry.state === 'confirmed' || (marry.on && (marry.mutual || marry.state !== 'none'))) && (
+                  <div data-act="marry" onClick={() => { setNavMenu(false); nav(`/marry/${state.targetId}`); }}>我们结婚了</div>
+                )}
                 {state.targetId && <div onClick={() => { setNavMenu(false); setReporting(true); }}>举报</div>}
                 {/* 任何时候都能点（2026-11-27 起谁都能先发消息，这是不想被打扰时唯一的办法）；自己已经点过的不再显示 */}
                 {state.targetId && rel && rel.endedBy !== 'me' && (

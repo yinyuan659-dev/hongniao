@@ -465,6 +465,9 @@ const PAGE = 30;
  * 原来只有相亲活动的提醒（样稿 design/15-event.html 第 5 组）；旅行款、收款码的提醒也并进来了——有人说付了、领队确认 / 说没收到、
  * 平台给了结论、收款码审核有结果，不在线的人回来在这里看得到。
  */
+/** The small grey word after the title of a non-event notice (kinds: houduan/src/pay/pay-notice.ts) */
+const NOTICE_KIND_NAME: Record<string, string> = { pay: '旅行款', payee: '收款码', marry: '结婚确认', reward: '推荐奖励' };
+
 export function EventNoticesPage() {
   const nav = useNavigate();
   const back = useBack();
@@ -506,10 +509,10 @@ export function EventNoticesPage() {
     <div className="hn-page" style={{ background: '#fbf7f5' }}>
       <Nav title="提醒" onBack={back} right={<span className="tp-swt" data-act="notice-settings" onClick={() => nav('/event/settings')}>设置</span>} />
       <div className="hn-scroll" style={{ paddingBottom: 24 }}>
-        {rows?.map((n) => (n.kind === 'pay' || n.kind === 'payee' ? (
+        {rows?.map((n) => (n.kind !== 'event' ? (
           // 旅行款 / 收款码的提醒：小标题 + 一句话；点了去那一笔的付款页 / 「约单的人」/ 收款方式
           <div key={n.id} className={`ev-nt${n.unread ? ' unread' : ''}`} data-notice={n.kind} data-link={n.link ?? ''} style={n.link ? undefined : { cursor: 'default' }} onClick={() => n.link && nav(n.link)}>
-            <div className="hdr"><b className="pay">{n.title}</b>{n.kind === 'payee' ? '收款码' : '旅行款'}<span>{agoText(n.at)}</span></div>
+            <div className="hdr"><b className="pay">{n.title}</b>{NOTICE_KIND_NAME[n.kind ?? ''] ?? ''}<span>{agoText(n.at)}</span></div>
             <h4 style={{ fontWeight: 500, fontSize: 14 }}>{n.body}</h4>
             {!n.link && <p>这一笔已经不在了</p>}
           </div>

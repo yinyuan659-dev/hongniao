@@ -10,6 +10,7 @@ import { MomentsPage } from './pages/Moments';
 import { BadwordsPage, LogsPage } from './pages/Security';
 import { OrdersPage } from './pages/Pay';
 import { PayeesPage } from './pages/Payees';
+import { MarryPage } from './pages/Marry';
 import { SettingsPage, VersionsPage } from './pages/Settings';
 
 /**
@@ -23,7 +24,7 @@ const MENU: [string, [string, string, string?][]][] = [
   ['用户', [['users', '用户列表']]],
   ['内容', [['reports', '举报处理', 'reports'], ['moments', '动态']]],
   ['旅行与活动', [['trips', '线路审核', 'trips'], ['events', '相亲活动'], ['groups', '群聊']]],
-  ['支付', [['orders', '订单', 'refunds'], ['payees', '收款码审核', 'payees']]],
+  ['支付', [['orders', '订单', 'refunds'], ['payees', '收款码审核', 'payees'], ['marry', '结婚与谢媒', 'rewards']]],
   ['安全', [['logs', '操作日志'], ['badwords', '违法有害词']]],
   ['系统', [['settings', '开关与参数'], ['versions', 'App 版本']]],
 ];
@@ -102,9 +103,11 @@ export function App() {
       get<{ counts: Record<string, number> }>('/pay/orders', { size: 1 }).catch(() => null),
       // 等审核的收款码
       get<{ review: number }>('/pay/payees', { cat: 'review' }).catch(() => null),
-    ]).then(([t, r, p, y]) => setBadges({
+      // Referral rewards waiting to be paid out, or disputed by the referrer
+      get<{ counts: Record<string, number> }>('/marry/rewards', { size: 1 }).catch(() => null),
+    ]).then(([t, r, p, y, w]) => setBadges({
       trips: (t?.counts?.review ?? 0) + (t?.intros?.length ?? 0), reports: r?.length ?? 0,
-      refunds: p?.counts?.dispute ?? 0, payees: y?.review ?? 0,
+      refunds: p?.counts?.dispute ?? 0, payees: y?.review ?? 0, rewards: (w?.counts?.todo ?? 0) + (w?.counts?.dispute ?? 0),
     }));
   }, []);
   // 进来取一次；之后每分钟取一次、换页面时取一次（审完一条、处理完一条以后数字跟着变）
@@ -125,7 +128,7 @@ export function App() {
   const props = { query: route.query, onChanged: refreshBadges };
   const page = {
     users: <UsersPage {...props} />, reports: <ReportsPage {...props} />, moments: <MomentsPage {...props} />,
-    trips: <TripsPage {...props} />, events: <EventsPage {...props} />, groups: <GroupsPage {...props} />, orders: <OrdersPage {...props} />, payees: <PayeesPage {...props} />,
+    trips: <TripsPage {...props} />, events: <EventsPage {...props} />, groups: <GroupsPage {...props} />, orders: <OrdersPage {...props} />, payees: <PayeesPage {...props} />, marry: <MarryPage {...props} />,
     logs: <LogsPage {...props} />, badwords: <BadwordsPage />, settings: <SettingsPage />, versions: <VersionsPage />,
   }[route.page] ?? <UsersPage {...props} />;
 

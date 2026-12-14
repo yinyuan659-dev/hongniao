@@ -152,6 +152,8 @@
   "invite.saveHint": "截图这张名片，或者长按二维码保存，发给朋友",
   "invite.appHint": "朋友是直接装 App 注册的？让 TA 打开「大厅 → 旅行」，点「填 TA 的 ID」，填你的邀请码 {code}，一样算你推荐的。",
   "invite.rewardNote": "推荐奖励（TA 结婚并谢媒以后）还在开发，现在还没有开始发放，具体规则以上线时公布的为准。",
+  "invite.rewardOn": "你推荐的人结婚并自愿谢媒以后，平台按比例给你发推荐奖励。",
+  "invite.rewardOpen": "看我的推荐奖励 ›",
   "invite.bannerTitle": "{name} 邀请你来{app}",
   "invite.bannerSub": "从这里注册，TA 就是你的推荐人（只绑定一次）",
   "invite.bannerMore": "先看看介绍 ›",

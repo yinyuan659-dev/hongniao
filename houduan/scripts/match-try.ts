@@ -318,6 +318,34 @@ async function main() {
   await fails(() => assertCanVideo(prisma, M, 14n), 'chat_ended', '就算把视频的开关关了，结束了联系的两个人也不能视频');
   await setMatchConfig(prisma, { videoNeedLike: true });
 
+  console.log('\n【12】两个人都确认结婚以后：不再被推荐、不再给他们推荐、不能再被喜欢');
+  // Fresh people so the earlier sections do not interfere: two men, three women who fit both
+  await person(2001n, '男·新郎', 1);
+  await person(2002n, '男·单身', 1);
+  await person(2011n, '女·新娘', 2);
+  await person(2012n, '女·单身甲', 2);
+  await person(2013n, '女·单身乙', 2);
+  await match.like(2001n, 2011n);
+  await match.like(2011n, 2001n);
+  ok((await relationOf(prisma, 2001n, 2011n)).state === 'mutual', '新郎和新娘先互相喜欢');
+  await prisma.marriage.create({ data: { pairKey: '2001_2011', userLowId: 2001n, userHighId: 2011n, initiatorId: 2001n, status: 'pending', claimedAt: new Date() } });
+  let single: any = await match.today(2002n);
+  ok(single.list.some((x: any) => String(x.user.id) === '2011'), '只是一方点了「我们结婚了」、对方还没确认：新娘照常出现在别人的推荐里');
+  await prisma.marriage.updateMany({ where: { pairKey: '2001_2011' }, data: { status: 'confirmed', confirmedAt: new Date() } });
+  single = await match.today(2002n);
+  ok(!single.list.some((x: any) => String(x.user.id) === '2011'), '两个人都确认以后：新娘从别人今天的推荐里拿掉了');
+  // tomorrow's batch for the single man: the bride must not be picked again
+  await prisma.matchRec.updateMany({ where: { userId: 2002n }, data: { day: '2000-01-01' } });
+  single = await match.today(2002n);
+  ok(single.list.length > 0 && !single.list.some((x: any) => String(x.user.id) === '2011'), '重新挑人：挑得到别的单身的人，挑不到新娘');
+  const groom: any = await match.today(2001n);
+  ok(groom.list.length === 0, '新郎自己：不再有新的推荐');
+  await fails(() => match.like(2002n, 2011n), 'married', '别人再对新娘点喜欢');
+  await fails(() => match.like(2001n, 2012n), 'married', '新郎再去喜欢别人');
+  ok((await match.like(2001n, 2011n)).state === 'mutual' && (await relationOf(prisma, 2001n, 2011n)).canChat, '两个人之间不受影响：还是互相喜欢，照常聊天');
+  await prisma.marriage.updateMany({ where: { pairKey: '2001_2011' }, data: { status: 'revoked' } });
+  ok((await match.like(2002n, 2011n)).state === 'liked', '平台撤销了结婚确认：又可以被喜欢了');
+
   console.log(`\n库里：喜欢记录 ${tables.matchAction.length} 条，推荐记录 ${tables.matchRec.length} 条，AI 理由 ${tables.matchReason.length} 条，AI 调用 ${aiCalls.length} 次`);
   if (failed) {
     console.log(`\n有 ${failed} 条不对`);

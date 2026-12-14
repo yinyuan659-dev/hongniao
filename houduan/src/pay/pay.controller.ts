@@ -26,6 +26,18 @@ export class PayController {
   }
 
   /**
+   * A thank-you payment ("谢媒"): { yuan: whole yuan 1–20000, channel?, client? } → { orderNo, url, amount, expireAt }, same as a top-up.
+   * Only for someone in a confirmed marriage, and only while the feature is on (src/marry/).
+   */
+  @Post('thanks')
+  @UseGuards(JwtAuthGuard)
+  @Throttle(20, 600)
+  thanks(@CurrentUser() userId: bigint, @Body() body: { yuan?: unknown; channel?: unknown; client?: unknown }, @Req() req: Request) {
+    const n = netOf(req as any);
+    return this.pay.thanks(userId, body ?? {}, { ip: n.ip, ua: n.ua });
+  }
+
+  /**
    * 付完跳回来的那一页问状态：?no=订单号 → { orderNo, status, amount, beans, … }。不用登录（手机上支付宝跳回来的不一定是原来那个浏览器），
    * 所以不带「是谁的订单」。还是待付款的话服务器会当场向支付宝问一次。
    */
@@ -39,8 +51,9 @@ export class PayController {
   @Post('ticket')
   @UseGuards(JwtAuthGuard)
   @Throttle(20, 600)
-  ticket(@CurrentUser() userId: bigint) {
-    return this.pay.issueTicket(userId);
+  ticket(@CurrentUser() userId: bigint, @Body() body: { for?: unknown }) {
+    // { for: 'thanks' } = a ticket for a thank-you payment; anything else (old pages send no body) = a top-up ticket
+    return this.pay.issueTicket(userId, body?.for === 'thanks' ? 'thanks' : 'topup');
   }
 
   /** 凭条页打开时取：?t=凭条 → 给谁充（昵称、6 位 ID、头像）、能充哪几档 */
@@ -56,6 +69,14 @@ export class PayController {
   ticketTopup(@Body() body: { ticket?: string; yuan?: unknown }, @Req() req: Request) {
     const n = netOf(req as any);
     return this.pay.ticketTopup(String(body?.ticket ?? ''), body?.yuan, { ip: n.ip, ua: n.ua });
+  }
+
+  /** The ticket page pays a thank-you: { ticket, yuan } → same answer as /pay/thanks */
+  @Post('ticket/thanks')
+  @Throttle(20, 600)
+  ticketThanks(@Body() body: { ticket?: string; yuan?: unknown }, @Req() req: Request) {
+    const n = netOf(req as any);
+    return this.pay.ticketThanks(String(body?.ticket ?? ''), body?.yuan, { ip: n.ip, ua: n.ua });
   }
 
   /**

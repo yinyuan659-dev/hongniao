@@ -605,6 +605,9 @@ struct ChatRoomView: View {
     // 群用不了以后（我不在了 / 解散了 / 被关闭）输入区换成一句话。
     /// 对方是不是领队（单聊才问；nil = 还没问到）
     @State private var peerLeader: Bool?
+    /// Marriage confirmation (web page /marry/<peer>, server houduan/src/marry/): the menu entry shows only while the feature
+    /// is on and there is something to do or to see. nil = not asked yet / not a single chat.
+    @State private var marry: MarryStateBrief?
     /// 群资料 + 我和这个群的关系。进来取一次，之后的变化靠推送（op: "group"）直接改，不轮询
     @State private var g: GroupInfo?
     /// 到了活动 / 行程的结束时间加一，让「N 天后自动解散」那句提示出现
@@ -939,6 +942,9 @@ struct ChatRoomView: View {
                             startCallWithPermissions(calleeId: targetId, type: 2, name: title, avatar: peerAvatar)
                         } label: { Label("视频见面", systemImage: "video") }
                     }
+                    if let m = marry, m.state == "confirmed" || (m.on == true && (m.mutual == true || m.state != "none")) {
+                        Button { pushRoute = .web("/marry/\(targetId)") } label: { Label("我们结婚了", systemImage: "heart") }
+                    }
                     Button { showReportUser = true } label: { Label("举报", systemImage: "exclamationmark.bubble") }
                     if canEnd {
                         Button(role: .destructive) { showEndConfirm = true } label: { Label("不合适，不再联系", systemImage: "hand.raised") }
@@ -1031,6 +1037,12 @@ struct ChatRoomView: View {
         // 群聊：群资料（人数、我的身份、还能不能发）。从群资料页回来也会走到这里，再取一次
         Task { @MainActor in
             await loadGroup()
+        }
+        // Single chat: where the two of us stand on "we got married" (also refreshed when coming back from that page)
+        if !isGroup, !targetId.isEmpty {
+            Task { @MainActor in
+                if let m: MarryStateBrief = try? await Api.request("/marry/with/\(targetId)") { marry = m }
+            }
         }
         if let last = messages.last { WsClient.shared.markRead(conversationId: convId, msgId: last.id) }
         WsClient.shared.connect()

@@ -209,7 +209,7 @@ export function SettingsPage() {
                 <span>{trip.data?.defaultLeader ? `${trip.data.defaultLeader.nickname}（${trip.data.defaultLeader.shortId}）` : <span className="muted">没有指定</span>}</span>
                 {trip.data?.defaultLeader && <button className="btn ghost sm" onClick={clearDefaultLeader}>取消指定</button>}
               </div>
-              <div className="row"><div><b>默认返佣比例</b><p>没有单独设过比例的人都按这个算。改了只管以后的。推荐奖励的钱要等「结婚确认、谢媒、提现」做出来才会真的算。</p></div><b>{trip.data ? trip.data.defaultRate + '%' : '…'}</b>
+              <div className="row"><div><b>默认返佣比例</b><p>没有单独设过比例的人都按这个算。改了只管以后的。推荐奖励按它算（谢媒的开关和手续费率在「支付 → 结婚与谢媒」里）。</p></div><b>{trip.data ? trip.data.defaultRate + '%' : '…'}</b>
                 <button className="btn ghost sm" onClick={() => num('默认返佣比例', '填 0～100 的整数。', trip.data?.defaultRate ?? 70, async (n) => trip.setData(await put('/trip/config', { defaultRate: n })), (n) => Number.isInteger(n) && n >= 0 && n <= 100, '填 0～100 的整数')}>改</button></div>
             </div>
           </div>
