@@ -259,6 +259,9 @@ struct MeView: View {
                 }
                 .buttonStyle(.plain)
                 .sheet(isPresented: $showPrivacy) { AgreementSheet(isPrivacy: true) }
+                // Closing one's own account (web page /account/close): App Store review wants this to start inside the App.
+                // The page explains what is lost and asks to type a word; when it is done it tells native "signedOut" (HnViews.swift).
+                navRow("person.crop.circle.badge.xmark", .gray, "注销账号", route: .web("/account/close"))
             }
         }
     }

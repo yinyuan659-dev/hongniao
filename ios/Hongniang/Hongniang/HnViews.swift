@@ -443,6 +443,15 @@ private struct HnWebView: UIViewRepresentable {
                                 NotificationCenter.default.post(name: .hnSessionChanged, object: nil)
                             }
                         }
+                    // The person closed the account on the web page (/account/close): every token of the account is dead on the server.
+                    // Forget it here, close the page and go back to the start page, which ends on the register page.
+                    case "signedOut":
+                        Api.token = nil
+                        Api.did = nil
+                        onClose()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            NotificationCenter.default.post(name: .hnSessionChanged, object: nil)
+                        }
                     case "interview": onRoute(edit.isEmpty ? .interview : .interviewEdit(edit))
                     case "editProfile": onRoute(.editProfile)
                     case "deep": onRoute(.deep)

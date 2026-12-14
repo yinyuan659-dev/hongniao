@@ -279,6 +279,8 @@ export function MePage() {
       <div className="me-card">
         <Cell icon="doc" color="#8e8e93" title={t('agreement.web.userTitle')} onClick={() => nav('/agreement/user')}><Val /></Cell>
         <Cell icon="shield" color="#8e8e93" title={t('agreement.web.privacyTitle')} onClick={() => nav('/agreement/privacy')}><Val /></Cell>
+        {/* Closing one's own account (pages/AccountClose.tsx): the page explains what is lost and asks to type a word before anything happens */}
+        <Cell icon="x" color="#8e8e93" title="注销账号" onClick={() => nav('/account/close')}><Val /></Cell>
       </div>
       <div className="me-ver">{t('app.name')}</div>
 

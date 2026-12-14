@@ -32,6 +32,7 @@ import { inNativeApp } from './bridge';
 import { EditProfilePage } from './pages/EditProfile';
 import { InviteCardPage } from './pages/InviteCard';
 import { InviterPage } from './pages/Inviter';
+import { AccountClosePage } from './pages/AccountClose';
 import { AgreementPage } from './pages/Agreement';
 import { UserHomePage } from './pages/UserHome';
 import { CardPage } from './pages/Card';
@@ -266,6 +267,7 @@ export function App() {
         <Route path="/invite-card" element={<InviteCardPage />} />
         {/* My inviter: fill in the inviter's 6-digit ID after registration (binds once) */}
         <Route path="/inviter" element={<InviterPage />} />
+        <Route path="/account/close" element={<AccountClosePage />} />
         {/* 别人的主页 = 相亲画像网页；原来的主页（动态、评分）挪到 /u/:id/home，从画像网页里「看 TA 的动态」进 */}
         <Route path="/u/:id" element={<CardPage />} />
         <Route path="/u/:id/home" element={<UserHomePage />} />

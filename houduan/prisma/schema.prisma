@@ -42,7 +42,7 @@ model User {
   realStatus   Int      @default(0) @map("real_status") @db.TinyInt
   /// 实人认证通过时间
   realAt       DateTime? @map("real_at")
-  /// 0=正常 1=封禁
+  /// 0=正常 1=封禁（并号后作废的也是 1，merged_into 有值） 2=本人注销（2026-12-14，见 src/account/account.rules.ts）
   status       Int      @default(0) @db.TinyInt
   /// 邀请人 id：通过 TA 的专属邀请页（/t/?u=短号）下载注册时归因，注册时写入一次
   inviterId    BigInt?  @map("inviter_id")

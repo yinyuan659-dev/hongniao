@@ -168,7 +168,7 @@ export function Who({ u, sub }: { u: Brief | null | undefined; sub?: ReactNode }
       <Avatar src={u.avatar} name={u.nickname} />
       <span>
         <b>{u.nickname || '（没有昵称）'}</b>
-        {u.status !== undefined && u.status !== 0 && <Tag color="red">已封禁</Tag>}
+        {u.status !== undefined && u.status !== 0 && <Tag color="red">{u.status === 2 ? '已注销' : '已封禁'}</Tag>}
         <small>{u.gender === 1 ? '男 · ' : u.gender === 2 ? '女 · ' : ''}ID {u.shortId ?? u.id}{sub ? <> · {sub}</> : null}</small>
       </span>
     </span>

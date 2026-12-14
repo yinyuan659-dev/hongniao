@@ -31,7 +31,9 @@ interface Card {
 const DEEP: Record<string, string> = { none: '没聊过', chatting: '聊到一半', draft: 'AI 整理好了，本人还没确认', done: '已确认' };
 interface TripCfg { defaultLeader: { id: string; shortId: string | null; nickname: string } | null; defaultRate: number }
 
-const CATS: [string, string][] = [['normal', '正常'], ['leader', '领队'], ['verified', '已认证'], ['unverified', '没认证'], ['hidden', '不在广场'], ['banned', '已封禁'], ['all', '全部']];
+// closed = the person closed the account in the App (user.status = 2, houduan/src/account/): it stops working at once, the data is
+// still there until the platform deletes it by hand — this tab is the to-do list for that.
+const CATS: [string, string][] = [['normal', '正常'], ['leader', '领队'], ['verified', '已认证'], ['unverified', '没认证'], ['hidden', '不在广场'], ['banned', '已封禁'], ['closed', '本人注销'], ['all', '全部']];
 const platformOf = (deviceId: string) => (deviceId.startsWith('and_') ? '安卓' : deviceId.startsWith('ios_') ? 'iPhone' : deviceId.startsWith('web_') ? '网页' : '');
 
 export function UsersPage({ query }: PageProps) {
@@ -109,7 +111,9 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
     setBusy(false);
   };
   const name = `${u.nickname}（${u.shortId ?? u.id}）`;
-  const dead = !!u.mergedInto;
+  /** Closed by the person: nobody can log into it again (devices removed, ID released), so the switches below mean nothing */
+  const closed = u.status === 2;
+  const dead = !!u.mergedInto || closed;
 
   const setHidden = (show: boolean) => run(async () => { await post(`/users/${u.id}/hidden`, { hidden: !show }); return show ? '已显示在广场' : '已从广场拿掉'; });
   const setBan = async (ban: boolean) => {
@@ -153,7 +157,9 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
       <div className="drawer">
         <div className="drawer-hd"><h2>{name}</h2><button className="btn ghost sm" onClick={onClose}>关闭</button></div>
         <div className="drawer-bd">
-          {dead && <div className="note">这个号已经并进别的账号、作废了，下面的开关对它没有意义。</div>}
+          {closed
+            ? <div className="note" data-info="user-closed">这个号是本人在 App 里注销的：已经不能登录、别人看不到，设备和身份证都解绑了，恢复不了。资料、照片、动态、聊天记录还在库里，要平台人工删除。下面的开关对它没有意义。</div>
+            : dead && <div className="note">这个号已经并进别的账号、作废了，下面的开关对它没有意义。</div>}
           <div className="card"><div className="card-bd">
             <dl className="kv">
               <dt>签名</dt><dd>{u.signature || <span className="muted">没写</span>}</dd>
@@ -166,7 +172,7 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
 
           <div className="card"><div className="card-bd rows">
             <div className="row"><div><b>显示在广场</b><p>关掉以后，遇见、动态、每日推荐、搜索里都没有他；他自己不受影响。</p></div><Switch on={!u.hidden} disabled={busy} onChange={setHidden} /></div>
-            <div className="row"><div><b>封禁</b><p>封禁后登录不了；他还没开始的活动一起下架。</p></div><Switch on={u.status !== 0} disabled={busy || dead} onChange={setBan} /></div>
+            <div className="row"><div><b>封禁</b><p>封禁后登录不了；他还没开始的活动一起下架。</p></div><Switch on={u.status === 1} disabled={busy || dead} onChange={setBan} /></div>
             <div className="row"><div><b>设为领队</b><p>打开后他能发布线路（线路要过审才显示）。取消时他招募中的线路全部下架。</p></div><Switch on={u.isLeader} disabled={busy || dead} onChange={setLeader} /></div>
             {u.isLeader && <div className="row"><div><b>设为默认领队</b><p>没有推荐人的用户，大厅「旅行」里看到的是默认领队。同一时间只有一位。</p></div><Switch on={isDefault} disabled={busy} onChange={setDefault} /></div>}
             <div className="row"><div><b>返佣比例</b><p>现在 {u.referralRate ?? defRate}%{u.referralRate === null ? '（默认）' : '（单独设的）'}。每个人单独设，和是不是领队无关。</p></div><button className="btn ghost sm" disabled={busy} onClick={setRate}>改</button></div>
@@ -215,7 +221,7 @@ function Chips({ list }: { list: Chip[] }) {
 function UserDetail({ u, defRate, onClose, onOps }: { u: U; defRate: number; onClose: () => void; onOps: () => void }) {
   const card = useLoad(() => get<Card>(`/users/${u.id}/card`), [u.id]);
   const c = card.data;
-  const state = [u.status !== 0 && '已封禁', u.hidden && '不在广场', u.mergedInto && `已并入用户 ${u.mergedInto}`].filter(Boolean).join('、') || '正常';
+  const state = [u.status === 2 ? '本人已注销（不能再登录，数据等平台删除）' : u.status !== 0 && '已封禁', u.hidden && '不在广场', u.mergedInto && `已并入用户 ${u.mergedInto}`].filter(Boolean).join('、') || '正常';
   return (
     <div className="drawer-dim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="drawer" data-info="user-detail" style={{ width: 720 }}>

@@ -39,7 +39,7 @@ export class AdminService {
   /**
    * 用户列表（分页，新的在前）：keyword 搜昵称 / 6 位 ID；
    * cat = normal 正常（默认，含已隐藏）/ male / female / guide 地陪（男女、正常的）/ leader 领队 / verified 做过真人认证 / unverified 没认证
-   *       / hidden 已隐藏 / banned 已封禁 / all。
+   *       / hidden 已隐藏 / banned 已封禁（含并号后作废的）/ closed 本人注销的（等平台删数据）/ all。
    * counts 是当前搜索下各分类的数量。
    * 每个人另带（2026-12-02 给后台网页加的）：balance 牵豆余额、flags 画像里「需要注意」的记录、inviter 推荐人（短号、昵称）；
    * 不带身份证号的摘要（idHash）和旧的证号、姓名两列。
@@ -55,7 +55,8 @@ export class AdminService {
       verified: { status: 0, realStatus: 1 },
       unverified: { status: 0, realStatus: { not: 1 } },
       hidden: { hidden: true },
-      banned: { status: { not: 0 } },
+      banned: { status: 1 },
+      closed: { status: 2 },
       all: {},
     };
     const c = cat && CATS[cat] ? cat : 'normal';

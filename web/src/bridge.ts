@@ -39,9 +39,11 @@ export function openNativeChat(convId: string, convType: number, targetId: strin
  *   matched      刚互相喜欢：让原生弹出庆祝页（args.id / nickname / avatar = 对方，conversationId = 你们的会话）
  *   session      登录身份换了（刷脸找回成功、并号进了原来的账号）：原生改用 args.token（args.did = 设备编号），关掉网页、重新进入
  *   kycDone      真人认证通过了：原生刷新自己的状态
+ *   signedOut    the person closed the account on the web page (pages/AccountClose.tsx, 2026-12-14): every token is dead —
+ *                native forgets its token, closes the page and goes back to its start page. Older Apps ignore it.
  * 成功交给原生返回 true；在普通浏览器里（或老版本 App 没有这个桥）返回 false，调用方走网页自己的跳转。
  */
-export function hnNative(action: 'close' | 'interview' | 'editProfile' | 'deep' | 'userHome' | 'matched' | 'session' | 'kycDone', args: Record<string, string> = {}): boolean {
+export function hnNative(action: 'close' | 'interview' | 'editProfile' | 'deep' | 'userHome' | 'matched' | 'session' | 'kycDone' | 'signedOut', args: Record<string, string> = {}): boolean {
   const w = window as any;
   try {
     // iOS WKWebView：只有 AI 红娘的内嵌网页容器会注入 __hnBridge，大厅那个容器不认识这些动作

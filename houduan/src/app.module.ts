@@ -26,6 +26,7 @@ import { KycModule } from './kyc/kyc.module';
 import { TripModule } from './trip/trip.module';
 import { EventModule } from './event/event.module';
 import { PayModule } from './pay/pay.module';
+import { AccountModule } from './account/account.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { PayModule } from './pay/pay.module';
     TripModule,
     EventModule,
     PayModule,
+    AccountModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: RateLimitGuard },

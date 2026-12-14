@@ -153,7 +153,7 @@ PRIVACY['zh'] = '''{app}（以下简称"本平台"）非常重视您的隐私。
 1. 您可以随时修改昵称、头像和相亲资料（AI 访谈中记入"需要注意"的内容除外）；
 2. 您可以删除自己发布的动态、清空聊天记录；
 3. 您可以在"登录设备"中查看和移除能登录您账号的设备；
-4. 如需注销账号，可联系平台客服处理。
+4. 您可以在「我的」页最下面的「注销账号」里自行注销；注销马上生效，平台随后删除您的个人资料。也可以联系平台客服处理。
 
 六、未成年人保护
 本平台不向未满 18 周岁的用户提供服务。如发现未成年人使用，我们将立即注销相关账号并删除其信息。
@@ -194,7 +194,7 @@ Apart from this, we do not sell your personal information to any third party. We
 (1) You can change your nickname, avatar and matchmaking profile at any time (except items recorded as "things to note" in the AI interview);
 (2) You can delete moments you posted and clear your chat history;
 (3) You can view and remove the devices that can sign in to your account under "Signed-in devices";
-(4) To delete your account, contact Platform support.
+(4) You can delete your account yourself under "Me" → "Delete account"; it takes effect at once and the Platform then deletes your personal data. You can also contact Platform support.
 
 6. Protection of minors
 The Platform does not provide services to users under 18. If we find that a minor is using the Platform, we will immediately delete the account and its information.

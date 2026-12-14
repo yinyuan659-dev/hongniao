@@ -138,6 +138,16 @@ export class DeviceService {
     return this.prisma.userDevice.findMany({ where: { userId, revokedAt: null }, orderBy: { lastSeenAt: 'asc' } });
   }
 
+  /**
+   * Remove every device of an account (the person closed the account, account/account.service.ts): each one is logged out
+   * and its device id is released, so the phone can register a new account. Returns how many were removed.
+   */
+  async revokeAll(userId: bigint): Promise<number> {
+    const rows = await this.activeOf(userId);
+    for (const row of rows) await this.revokeRow(row);
+    return rows.length;
+  }
+
   /** 并号后作废的账号：让它已经发出去的登录令牌全部失效 */
   async killUser(userId: bigint) {
     await this.redis.client.set(userDeadKey(userId), '1', 'EX', DEAD_TTL_SEC);
