@@ -20,10 +20,12 @@ struct MeView: View {
     @State private var aiBalance: String?
     /// 后台要求先做实人认证、而我还没做：显示一行「真人认证 · 未完成」（做过才能发动态 / 评论 / 视频见面）
     @State private var needKyc = false
+    /// What one verification costs (server setting); nil = not known yet
+    @State private var kycFee: String?
     /// 能登录这个账号的设备有几台；nil = 还没取到
     @State private var deviceCount: Int?
-    /// Referral rewards (web page /rewards): nil = no row (feature off and nothing earned); otherwise the amount not paid out yet
-    @State private var rewardsWaiting: String?
+    /// Referral rewards (web page /rewards): nil = no row (feature off and nothing earned); otherwise the amount that can be withdrawn right now
+    @State private var rewardsAvailable: String?
     /// In a confirmed marriage: shows the row that opens the congratulation page (web /marry)
     @State private var married = false
     /// 取消「听服务器推送」用（见下面的 .task）
@@ -52,12 +54,15 @@ struct MeView: View {
                     Task {
                         if let u: UserProfile = try? await Api.request("/user/me") { state.user = u }
                         if let w: AiWalletBrief = try? await Api.request("/ai-wallet") { aiBalance = w.balance }
-                        if let k: KycStatusBrief = try? await Api.request("/kyc/status") { needKyc = (k.required ?? false) && !(k.realname ?? false) }
+                        if let k: KycStatusBrief = try? await Api.request("/kyc/status") {
+                            needKyc = (k.required ?? false) && !(k.realname ?? false)
+                            kycFee = k.feeBeans
+                        }
                         if let d: DeviceListBrief = try? await Api.request("/devices") { deviceCount = d.devices?.count }
                         // Marriage / referral rewards: rows appear only when there is something behind them
                         if let m: MarryMineBrief = try? await Api.request("/marry/mine") { married = m.married != nil }
                         if let r: RewardsBrief = try? await Api.request("/marry/rewards") {
-                            rewardsWaiting = (r.on == true || !(r.list ?? []).isEmpty) ? (r.waiting ?? "0.00") : nil
+                            rewardsAvailable = (r.on == true || !(r.list ?? []).isEmpty) ? (r.available ?? "0.00") : nil
                         }
                     }
                 }
@@ -209,7 +214,7 @@ struct MeView: View {
                 }
             }
             // 账号与安全：真人认证（后台要求且还没做时才出现）、登录设备（换手机刷脸找回后会多出来，可以移除）；点进去都是网页
-            meGroup("账号与安全", footer: needKyc ? "做过真人认证才能发动态、评论、视频见面。认证一次 1 牵豆。" : nil) {
+            meGroup("账号与安全", footer: needKyc ? "做过真人认证才能发动态、评论、视频见面。\(kycFeeLine(kycFee))。" : nil) {
                 if needKyc {
                     navRow("checkmark.shield.fill", .orange, "真人认证", value: "未完成", dot: true, route: .web("/kyc?next=/me"), first: true)
                 }
@@ -220,9 +225,15 @@ struct MeView: View {
                 navRow("link", .purple, t("me.inviteCard"), route: .inviteCard, first: true)
                 // My inviter (web page): people who registered in the App fill in the inviter's 6-digit ID here; binds once, never changes
                 navRow("person.2.fill", .orange, "我的邀请人", route: .web("/inviter"))
-                // Referral rewards: what I earned when people I referred married and paid a thank-you (paid out by the platform by hand)
-                if let w = rewardsWaiting {
-                    navRow("gift.fill", Self.green, "推荐奖励", value: (Double(w) ?? 0) > 0 ? "待发 ¥\(w)" : nil, route: .web("/rewards"))
+                // Payee codes (web page): my own WeChat / Alipay QR codes. A referrer's withdrawal is paid to them, a leader's trip money too.
+                // Shown once the real-person verification is done (uploading a code needs it anyway), and to leaders.
+                if u.realname == true || u.isLeader == true {
+                    navRow("qrcode", Self.green, "收款方式", route: .web("/payee"))
+                }
+                // Referral rewards: what I earned when people I referred married and paid a thank-you. Frozen for a while, then
+                // withdrawn on the web page (paid out by the platform by hand); the row shows what can be withdrawn right now.
+                if let w = rewardsAvailable {
+                    navRow("gift.fill", Self.green, "推荐奖励", value: (Double(w) ?? 0) > 0 ? "可提现 ¥\(w)" : nil, route: .web("/rewards"))
                 }
                 // Both confirmed "we got married": the congratulation page. Nothing can be paid inside the iPhone App.
                 if married {

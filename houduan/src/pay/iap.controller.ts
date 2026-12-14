@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Get, HttpCode, Logger, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../admin/admin.guard';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -34,6 +34,32 @@ export class IapController {
   finish(@CurrentUser() userId: bigint, @Body() body: { jws?: unknown }, @Req() req: Request) {
     const n = netOf(req as any);
     return this.iap.core.finish(userId, body?.jws, { ip: n.ip, ua: n.ua });
+  }
+}
+
+/**
+ * App Store Server Notifications, version 2 (no login: Apple calls it; what it says is trusted only after its signature checks out —
+ * same certificate chain rule as a transaction). The address goes into App Store Connect → the App → App Information →
+ * App Store Server Notifications (production and sandbox): https://gphnai.com/api/pay/iap/notify
+ * Only refunds of thank-you payments are acted on (iap.core.ts serverNotify). Answers 200 when the notification was taken
+ * (acted on or deliberately ignored), 400 / 500 otherwise — Apple then tries again later.
+ */
+@Controller('pay/iap')
+export class IapNotifyController {
+  private readonly logger = new Logger('Iap');
+  constructor(private readonly iap: IapService) {}
+
+  @Post('notify')
+  @Throttle(600, 600)
+  async notify(@Body() body: { signedPayload?: unknown }, @Req() req: Request, @Res() res: Response) {
+    let status = 500;
+    try {
+      const r = await this.iap.core.serverNotify(body?.signedPayload, netOf(req as any).ip);
+      status = r.ok ? 200 : 400;
+    } catch (e) {
+      this.logger.error(`处理苹果通知出错：${String((e as Error)?.message ?? e).slice(0, 300)}`);
+    }
+    res.status(status).json({ ok: status === 200 });
   }
 }
 

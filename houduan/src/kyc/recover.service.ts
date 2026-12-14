@@ -6,7 +6,7 @@ import { AiWalletService } from '../ai/ai-wallet.service';
 import { AuthService } from '../auth/auth.service';
 import { browserLabel, DeviceService, deviceKind, MAX_DEVICES } from '../auth/device.service';
 import { ConnectionRegistry } from '../im/connection.registry';
-import { KYC_FEE_MICRO } from '../common/kyc-gate';
+import { getKycFeeMicro } from '../common/kyc-gate';
 import { yuan2 } from '../ai/ai-price';
 import { validIdCard } from '../user/user.service';
 import { createKycProvider, KycProvider, newBizId } from './kyc-provider';
@@ -26,7 +26,7 @@ const MERGE_CONFIRM_MS = 30 * 60_000;
  *     通过后记成 merge_ready；用户在确认框里点「进入原来的账号」→ mergeConfirm：新号作废、
  *     只把 AI 余额转到老账号、设备改挂到老账号下。
  *   刷脸通过之前，不返回老账号的任何信息。
- *   这 1 元：通过后从老账号的 AI 余额扣，余额不够就不扣（平台出）；没通过的也是平台出。
+ *   这笔费用（和真人认证一个数，后台可设，见 common/kyc-gate.ts）：通过后从老账号的 AI 余额扣，余额不够就不扣（平台出）；没通过的也是平台出。
  */
 @Injectable()
 export class RecoverService {
@@ -150,7 +150,7 @@ export class RecoverService {
     await this.prisma.user.update({ where: { id: userId }, data: { status: 1, mergedInto: old.id } });
     await this.devices.killUser(userId);
 
-    // 4. 刷脸的 1 元从老账号扣（余额转过去以后再扣），不够就不扣
+    // 4. 刷脸的费用从老账号扣（余额转过去以后再扣），不够就不扣
     const cost = await this.tryCharge(old.id, certifyId, '并号刷脸');
     await this.prisma.kycRecord.update({ where: { certifyId }, data: { status: 'merged', costMicro: BigInt(cost) } });
 
@@ -184,15 +184,17 @@ export class RecoverService {
     const w = await this.wallet.get(userId);
     return {
       passed: true, token: this.auth.signFor(userId, did), did: did.toString(), user: this.auth.toProfile(user),
-      charged, feeYuan: (KYC_FEE_MICRO / 1_000_000).toFixed(2), balanceYuan: yuan2(w.balance),
+      charged, feeYuan: ((await getKycFeeMicro(this.prisma)) / 1_000_000).toFixed(2), balanceYuan: yuan2(w.balance),
     };
   }
 
-  /** 刷脸的 1 元：余额够就扣，不够就不扣（平台出）。返回实际扣了多少微元 */
+  /** 刷脸的费用：余额够就扣，不够就不扣（平台出）。返回实际扣了多少微元 */
   private async tryCharge(userId: bigint, certifyId: string, note: string): Promise<number> {
+    const fee = await getKycFeeMicro(this.prisma);
+    if (fee <= 0) return 0;
     try {
-      await this.wallet.charge(userId, KYC_FEE_MICRO, 'recover', `recover:${certifyId}`, note);
-      return KYC_FEE_MICRO;
+      await this.wallet.charge(userId, fee, 'recover', `recover:${certifyId}`, note);
+      return fee;
     } catch (e) {
       const reason = (e as { getResponse?: () => unknown })?.getResponse?.() as { reason?: string } | undefined;
       if (reason?.reason === 'no_balance') return 0;

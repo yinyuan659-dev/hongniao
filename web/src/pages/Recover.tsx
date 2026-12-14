@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, loginDeviceId, reasonOf } from '../api';
 import { hnNative } from '../bridge';
-import { Ic, Nav, Orb, useToast } from '../hn';
+import { IdNoField, Ic, Nav, Orb, useToast } from '../hn';
 import { aliyunMetaInfo } from './Kyc';
 import { saveKycPending } from './KycResult';
 
@@ -99,7 +99,7 @@ export function RecoverPage() {
         <div className="hn-t3" style={{ margin: '20px 4px 6px' }}>真实姓名</div>
         <div className="hn-field"><input value={name} maxLength={20} placeholder="与身份证一致" onChange={(e) => setName(e.target.value)} /></div>
         <div className="hn-t3" style={{ margin: '14px 4px 6px' }}>身份证号</div>
-        <div className="hn-field"><input value={idNo} maxLength={18} inputMode="numeric" placeholder="18 位身份证号码" onChange={(e) => setIdNo(e.target.value.replace(/[^0-9Xx]/g, '').toUpperCase().slice(0, 18))} /></div>
+        <IdNoField value={idNo} onChange={setIdNo} />
         <div className="hn-glass" style={{ ...tip, marginTop: 16 }}><Ic n="lock" s={15} style={tipIc} /><span>先查这张身份证有没有认证过的账号。有，就刷脸确认是你本人；没有，就不用刷。我们不保存你填的证号。</span></div>
       </div>
       <div style={dock}>

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Paged, get, post, put } from '../api';
 import { PageProps, go } from '../App';
-import { Page, Pager, Status, Switch, Tabs, Tag, Who, askText, confirmBox, fail, fmt, toast, useLoad } from '../ui';
+import { Avatar, Page, Pager, Status, Switch, Tabs, Tag, Who, askText, confirmBox, fail, fmt, toast, useLoad } from '../ui';
 
 /**
  * 用户列表 + 每个人的「操作」（照 design/14-admin.html 第 2 组的规矩）：
  * 显示在广场、封禁、设为领队、设为默认领队、返佣比例、加牵豆、清「需要注意」、审领队介绍。
  * 开关点了马上生效；封禁、取消领队先问一句。
+ * 2026-12-14: clicking a row opens that person's details — personal information and the whole match-making portrait
+ * (photos, profile answers, what the AI wrote after the deep chat, "needs attention"), read-only: GET /users/:id/card.
  */
 interface U {
   id: string; shortId: string | null; nickname: string; avatar: string; gender: number; age: number; cityName: string; signature: string;
@@ -15,6 +17,18 @@ interface U {
   balance: string; flags: string[]; profileDone: boolean; inviter: { id: string; shortId: string | null; nickname: string } | null;
   deviceId: string; createdAt: string;
 }
+/** One answer of the profile questions as the portrait shows it; empty = the person skipped it */
+interface Chip { key: string; label: string; text: string; empty: boolean }
+/** GET /users/:id/card — the portrait as the person sees it on their own page (same shape as the app's GET /hn/card/me) */
+interface Card {
+  realname: boolean; photos: string[]; hero: string[]; profileDone: boolean;
+  ai: { byAi: boolean; draft: boolean; summary: string; tags: string[] } | null;
+  intro: string; facts: Chip[]; hobbies: string[]; partner: string; prefs: Chip[];
+  rows: { key: string; label: string; text: string }[]; flags: string[];
+  /** none | chatting | draft | done */
+  deepStatus: string | null;
+}
+const DEEP: Record<string, string> = { none: '没聊过', chatting: '聊到一半', draft: 'AI 整理好了，本人还没确认', done: '已确认' };
 interface TripCfg { defaultLeader: { id: string; shortId: string | null; nickname: string } | null; defaultRate: number }
 
 const CATS: [string, string][] = [['normal', '正常'], ['leader', '领队'], ['verified', '已认证'], ['unverified', '没认证'], ['hidden', '不在广场'], ['banned', '已封禁'], ['all', '全部']];
@@ -26,16 +40,19 @@ export function UsersPage({ query }: PageProps) {
   const [typing, setTyping] = useState(query.keyword || '');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  /** Whose details are open (a row was clicked) */
+  const [detail, setDetail] = useState<string | null>(null);
   const list = useLoad(() => get<Paged<U>>('/users', { cat, keyword: kw, page, size: 20 }), [cat, kw, page]);
   const cfg = useLoad(() => get<TripCfg>('/trip/config'), []);
   const rows = (list.data?.list ?? []).map((u) => ({ ...u, flags: u.flags ?? [], balance: u.balance ?? '0.00' }));
   const defRate = cfg.data?.defaultRate ?? 70;
   const defLeader = cfg.data?.defaultLeader?.id ?? null;
   const cur = rows.find((u) => u.id === open) ?? null;
+  const seen = rows.find((u) => u.id === detail) ?? null;
   const reload = () => { list.reload(); cfg.reload(); };
 
   return (
-    <Page title="用户列表" desc="搜昵称或 6 位 ID。每一行右边的「操作」里：显示在广场、封禁、设为领队、返佣比例、加牵豆。">
+    <Page title="用户列表" desc="搜昵称或 6 位 ID。点一行看这个人的个人信息和相亲画像；每一行右边的「操作」里：显示在广场、封禁、设为领队、返佣比例、加牵豆。">
       <div className="card">
         <div className="bar">
           <Tabs items={CATS} value={cat} counts={list.data?.counts} onChange={(c) => { setCat(c); setPage(1); }} />
@@ -51,7 +68,7 @@ export function UsersPage({ query }: PageProps) {
             {rows.map((u) => {
               const rate = u.referralRate ?? defRate;
               return (
-                <tr key={u.id}>
+                <tr key={u.id} data-user={u.shortId ?? u.id} style={{ cursor: 'pointer' }} title="点一下看个人信息和相亲画像" onClick={() => setDetail(u.id)}>
                   <td>
                     <Who u={u} sub={platformOf(u.deviceId)} />
                     <div style={{ marginTop: 5, marginLeft: 43 }}>
@@ -68,7 +85,7 @@ export function UsersPage({ query }: PageProps) {
                   <td className="num">{u.referralRate !== null && u.referralRate !== defRate ? <Tag color="orange">{rate}%</Tag> : <span className="muted">{rate}%</span>}</td>
                   <td>{u.profileDone ? '已填完' : <span className="muted">没填完</span>}{u.flags.length > 0 && <Tag color="red">需要注意 {u.flags.length}</Tag>}</td>
                   <td className="num">{fmt(u.createdAt)}{u.inviter && <><br /><small>推荐人 {u.inviter.nickname}（{u.inviter.shortId}）</small></>}</td>
-                  <td className="ops"><button className="btn ghost sm" onClick={() => setOpen(u.id)}>操作</button></td>
+                  <td className="ops"><button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setOpen(u.id); }}>操作</button></td>
                 </tr>
               );
             })}
@@ -77,6 +94,7 @@ export function UsersPage({ query }: PageProps) {
         <Status loading={list.loading} error={list.error} empty={rows.length === 0} onRetry={list.reload} />
         {list.data && <Pager page={list.data.page} size={list.data.size} total={list.data.total} onPage={setPage} />}
       </div>
+      {seen && !cur && <UserDetail u={seen} defRate={defRate} onClose={() => setDetail(null)} onOps={() => setOpen(seen.id)} />}
       {cur && <UserOps u={cur} defRate={defRate} isDefault={cur.id === defLeader} onClose={() => setOpen(null)} onDone={reload} />}
     </Page>
   );
@@ -169,6 +187,93 @@ function UserOps({ u, defRate, isDefault, onClose, onDone }: { u: U; defRate: nu
             <div className="card"><div className="card-hd">画像里的「需要注意」<button className="btn ghost sm danger" disabled={busy} onClick={clearFlags}>清掉</button></div><div className="card-bd">
               {u.flags.map((f, i) => <div key={i} style={{ marginBottom: 6 }}>· {f}</div>)}
             </div></div>
+          )}
+
+          <div className="card"><div className="card-bd" style={{ display: 'flex', gap: 10 }}>
+            <button className="btn ghost sm" onClick={() => go('logs', { user: u.shortId ?? u.id })}>看他的操作日志</button>
+            <button className="btn ghost sm" onClick={() => go('moments', { who: u.shortId ?? u.id })}>看他的动态</button>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A few answers side by side; the ones the person skipped are grey */
+function Chips({ list }: { list: Chip[] }) {
+  if (!list.length) return <span className="muted">没有</span>;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {list.map((c) => (c.empty
+        ? <span key={c.key} className="tag gray" style={{ marginLeft: 0, opacity: 0.6 }}>没填：{c.label}</span>
+        : <span key={c.key} className="tag blue" style={{ marginLeft: 0, height: 'auto', padding: '3px 8px', whiteSpace: 'normal' }}>{c.text}</span>))}
+    </div>
+  );
+}
+
+/** Click a row: personal information and the whole portrait of one person, read-only. "操作" switches to the drawer with the switches. */
+function UserDetail({ u, defRate, onClose, onOps }: { u: U; defRate: number; onClose: () => void; onOps: () => void }) {
+  const card = useLoad(() => get<Card>(`/users/${u.id}/card`), [u.id]);
+  const c = card.data;
+  const state = [u.status !== 0 && '已封禁', u.hidden && '不在广场', u.mergedInto && `已并入用户 ${u.mergedInto}`].filter(Boolean).join('、') || '正常';
+  return (
+    <div className="drawer-dim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="drawer" data-info="user-detail" style={{ width: 720 }}>
+        <div className="drawer-hd">
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar src={u.avatar} name={u.nickname} size={36} />{u.nickname}（{u.shortId ?? u.id}）</h2>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button className="btn ghost sm" onClick={onOps}>操作</button>
+            <button className="btn ghost sm" onClick={onClose}>关闭</button>
+          </span>
+        </div>
+        <div className="drawer-bd">
+          <div className="card"><div className="card-hd">个人信息</div><div className="card-bd">
+            <dl className="kv">
+              <dt>昵称 / ID</dt><dd>{u.nickname}　ID {u.shortId ?? '—'}（用户编号 {u.id}）</dd>
+              <dt>性别 / 年龄</dt><dd>{u.gender === 1 ? '男' : u.gender === 2 ? '女' : '—'}　{u.age} 岁</dd>
+              <dt>城市</dt><dd>{u.cityName || <span className="muted">没选</span>}</dd>
+              <dt>签名</dt><dd>{u.signature || <span className="muted">没写</span>}</dd>
+              <dt>真人认证</dt><dd>{u.realStatus === 1 ? `已通过（${fmt(u.realAt)}）` : '没认证'}</dd>
+              <dt>账号状态</dt><dd>{state}{u.isLeader ? '　领队' : ''}</dd>
+              <dt>注册</dt><dd>{fmt(u.createdAt)} · {platformOf(u.deviceId) || '未知设备'}</dd>
+              <dt>推荐人</dt><dd>{u.inviter ? `${u.inviter.nickname}（${u.inviter.shortId}）` : <span className="muted">没有</span>}</dd>
+              <dt>返佣比例</dt><dd>{u.referralRate ?? defRate}%{u.referralRate === null ? '（默认）' : '（单独设的）'}</dd>
+              <dt>牵豆</dt><dd>{u.balance}</dd>
+            </dl>
+          </div></div>
+
+          <Status loading={card.loading} error={card.error} empty={!c} onRetry={card.reload} />
+          {c && (
+            <>
+              <div className="card"><div className="card-hd">照片<small>头像和照片墙，点了看大图</small></div><div className="card-bd">
+                {c.photos.length === 0 ? <span className="muted">没有照片</span> : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {c.photos.map((src) => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt="" style={{ width: 104, height: 138, objectFit: 'cover', borderRadius: 8, display: 'block', background: '#e5e7eb' }} /></a>)}
+                  </div>
+                )}
+              </div></div>
+
+              <div className="card"><div className="card-hd">相亲画像<small>本人自己看到的样子；没确认的草稿、没填的项也在里面</small></div><div className="card-bd">
+                <dl className="kv">
+                  <dt>基本情况</dt><dd>{c.profileDone ? '已填完并确认' : <Tag color="orange">没填完 / 没确认</Tag>}{c.hero.length > 0 && <span style={{ marginLeft: 10 }}>{c.hero.join(' · ')}</span>}</dd>
+                  <dt>AI 深聊</dt><dd>{DEEP[c.deepStatus ?? 'none'] ?? c.deepStatus}</dd>
+                  <dt>一段话</dt><dd>
+                    {c.ai?.summary ? <span style={{ whiteSpace: 'pre-wrap' }}>{c.ai.summary}</span> : <span className="muted">没有</span>}
+                    {c.ai && <div style={{ marginTop: 4 }}><small>{c.ai.byAi ? 'AI 深聊以后写的' : '按点选的回答自动拼的'}{c.ai.draft ? ' · 草稿，本人还没确认' : ''}</small></div>}
+                    {!!c.ai?.tags?.length && <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>{c.ai.tags.map((x) => <span key={x} className="tag purple" style={{ marginLeft: 0 }}>{x}</span>)}</div>}
+                  </dd>
+                  <dt>自我介绍</dt><dd>{c.intro ? <span style={{ whiteSpace: 'pre-wrap' }}>{c.intro}</span> : <span className="muted">没写</span>}</dd>
+                  <dt>基本情况各项</dt><dd><Chips list={c.facts} /></dd>
+                  <dt>兴趣</dt><dd>{c.hobbies.length ? c.hobbies.join('、') : <span className="muted">没填</span>}</dd>
+                  <dt>想找的人</dt><dd>{c.partner && <div style={{ marginBottom: 6, whiteSpace: 'pre-wrap' }}>{c.partner}</div>}<Chips list={c.prefs} /></dd>
+                  {c.rows.flatMap((r) => [<dt key={r.key + 'k'}>{r.label}</dt>, <dd key={r.key + 'v'} style={{ whiteSpace: 'pre-wrap' }}>{r.text}</dd>])}
+                </dl>
+              </div></div>
+
+              <div className="card"><div className="card-hd">需要注意<small>AI 在深聊里听本人说的；清掉在「操作」里</small></div><div className="card-bd">
+                {c.flags.length === 0 ? <span className="muted">没有</span> : c.flags.map((f, i) => <div key={i} style={{ marginBottom: 6, color: 'var(--red)' }}>· {f}</div>)}
+              </div></div>
+            </>
           )}
 
           <div className="card"><div className="card-bd" style={{ display: 'flex', gap: 10 }}>

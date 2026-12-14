@@ -20,7 +20,8 @@
 }
 
 /* 整页容器 */
-.hn-page { max-width: 480px; margin: 0 auto; height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; background: var(--hn-mesh); color: var(--hn-ink); font-size: 15px; }
+/* --hn-kb: how much of the screen the on-screen keyboard covers (set in main.tsx; 0 when there is none) */
+.hn-page { max-width: 480px; margin: 0 auto; height: calc(100% - var(--hn-kb, 0px)); display: flex; flex-direction: column; position: relative; overflow: hidden; background: var(--hn-mesh); color: var(--hn-ink); font-size: 15px; }
 .hn-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .hn-row { display: flex; align-items: center; gap: 10px; }
 .hn-grow { flex: 1; min-width: 0; }

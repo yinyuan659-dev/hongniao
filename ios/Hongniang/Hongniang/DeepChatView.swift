@@ -26,13 +26,22 @@ struct RewardsBrief: Decodable {
     struct Item: Decodable { var id: String? }
     var on: Bool?
     var list: [Item]?
-    /// Not paid out yet, in yuan ("695.80")
-    var waiting: String?
+    /// What can be withdrawn right now (out of its freeze, not in a withdrawal yet), in yuan ("695.80")
+    var available: String?
 }
 
 struct KycStatusBrief: Decodable {
     var required: Bool?
     var realname: Bool?
+    /// What one verification costs right now, without trailing zeros ("2"). An admin setting since 2026-12-14; older servers do not send it.
+    var feeBeans: String?
+}
+
+/// "认证一次 2 牵豆". The amount is the server's (`KycStatusBrief.feeBeans`); while it is not known the sentence carries no number
+/// rather than a guessed one.
+func kycFeeLine(_ fee: String?) -> String {
+    if let fee, !fee.isEmpty { return "认证一次 \(fee) 牵豆" }
+    return "认证要扣牵豆，多少以认证页上写的为准"
 }
 
 /// GET /devices 里用到的那一项：能登录这个账号的设备（只数个数）

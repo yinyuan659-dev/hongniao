@@ -99,7 +99,7 @@ export function PayeePage() {
           </div>
           <div className="tp-li" style={{ cursor: 'default' }}>
             <Ic n="heart" s={18} style={{ color: 'var(--hn-rose)' }} />
-            <div className="hn-grow"><b>收推荐奖励</b><div className="hn-t3" style={{ marginTop: 2 }}>{rewardsOn ? '你推荐的人结婚并谢媒以后，平台把奖励打到这里' : '还没开放'}</div></div>
+            <div className="hn-grow"><b>收推荐奖励</b><div className="hn-t3" style={{ marginTop: 2 }}>{rewardsOn ? '推荐奖励提现的时候，平台把钱打到这里' : '还没开放'}</div></div>
             {!rewardsOn && <span className="tp-st off">以后</span>}
           </div>
         </div>

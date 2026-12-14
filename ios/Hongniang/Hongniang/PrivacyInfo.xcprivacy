@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The App's own privacy manifest (2026-12-14). App Store Connect does not accept uploads whose code uses a
+	     "required reason API" without declaring it here. The only such API this App's own code uses is UserDefaults
+	     (login token, device row id, language, the update-check timestamp…): reason CA92.1 = read and write information
+	     that is only accessible to the App itself. Lottie and WebRTC ship their own manifests.
+	     If file timestamps, free disk space or system uptime are ever read in Swift code, add their categories here.
+	     What data the App collects is declared in App Store Connect ("App Privacy"), not in this file. -->
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

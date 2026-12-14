@@ -3,6 +3,7 @@
  * 商品和到账多少、每个账号的编号、苹果签名的凭证怎么验、验过的交易能不能入账；
  * 开关、同一笔只入一次（重复交、同时交、中途断了再交）、别人的凭证、沙盒名单、被退过款的。（没有退款：充了就不退，不接苹果的退款通知。）
  * 并号以前买的、并号以后才交上来的（2026-12-12）：入到并进去的那个账号上，只入一次。
+ * iPhone 里的谢媒（内购的另外五个商品）和苹果的退款通知（2026-12-14）：第七段。
  * 凭证是 deploy/iap_fixture.py 用一条假的证书链签的（先跑它：python deploy/iap_fixture.py）。
  * 真的苹果凭证只有 App 里真买一次才拿得到——那要等 Mac 那边把购买做出来，在沙盒里测。
  * 这里测不到的（要在服务器上测）：真的数据库里两个请求同时进来（靠 pay_order.order_no 和 ai_ledger 的唯一键挡）。
@@ -15,7 +16,7 @@ import type { PayOrder } from '@prisma/client';
 import { IapCore, IapNewOrder, IapSettings, IapStore } from '../src/pay/iap.core';
 import { IapService, PrismaIapStore } from '../src/pay/iap.service';
 import {
-  APPLE_ROOT_G3_SHA256, checkIapTransaction, IAP_BUNDLE_ID, IAP_CHANNEL, IAP_PRODUCTS, iapAccountToken, iapCreditKey, iapEnvOfOrderNo, iapOrderNo, iapProduct,
+  APPLE_ROOT_G3_SHA256, checkIapTransaction, IAP_BUNDLE_ID, IAP_CHANNEL, IAP_PRODUCTS, IAP_THANKS_PRODUCTS, iapAccountToken, iapCreditKey, iapEnvOfOrderNo, iapOrderNo, iapProduct,
   microToBeans, verifyAppleJws,
 } from '../src/pay/iap.rules';
 import { isNo } from '../src/pay/pay.rules';
@@ -25,7 +26,7 @@ function ok(cond: boolean, label: string, detail?: unknown) {
   if (!cond) failed++;
   console.log(`  ${cond ? '✓' : '✗'} ${label}${!cond && detail !== undefined ? `  ← ${JSON.stringify(detail)}` : ''}`);
 }
-const F = JSON.parse(readFileSync(join(__dirname, 'iap-fixture.json'), 'utf8')) as { root: string; otherRoot: string; token: string; userId: string; secret: string; cases: Record<string, string> };
+const F = JSON.parse(readFileSync(join(__dirname, 'iap-fixture.json'), 'utf8')) as { root: string; otherRoot: string; token: string; userId: string; secret: string; cases: Record<string, string>; notices: Record<string, string> };
 const C = F.cases;
 /** 用假链的根来验 */
 const v = (name: string, now?: Date) => verifyAppleJws(C[name], { roots: [F.root], now });
@@ -102,7 +103,7 @@ class FakeStore implements IapStore {
     // 和真的数据库一样：订单号是唯一的，已经有了就建不出来
     if (this.orders.some((x) => x.orderNo === d.orderNo)) return null;
     const o: PayOrder = {
-      id: BigInt(this.orders.length + 1), orderNo: d.orderNo, userId: d.userId, biz: 'topup', bizId: 0n, payee: 'platform', payeeUserId: null, confirmMode: 'auto',
+      id: BigInt(this.orders.length + 1), orderNo: d.orderNo, userId: d.userId, biz: d.biz ?? 'topup', bizId: d.bizId ?? 0n, payee: 'platform', payeeUserId: null, confirmMode: 'auto',
       channel: IAP_CHANNEL, amount: d.amount, platformFee: 0, creditMicro: d.creditMicro, status: 'paid', tradeNo: d.tradeNo, buyerId: '', paidAt: d.paidAt,
       confirmedBy: 'apple', confirmedAt: new Date(), expireAt: d.paidAt, closeReason: '', closedAt: null, refunded: 0, title: d.title, ip: d.ip, client: 'ios_app', ua: d.ua,
       proof: '', log: null, remindAt: null, createdAt: new Date(), updatedAt: new Date(),
@@ -325,6 +326,83 @@ async function merged(meta: { ip: string; ua: string }) {
   }
 }
 
+// ---------- Thank-you payments bought in the iPhone App, and Apple's refund notifications ----------
+
+async function thanksIap() {
+  console.log('七、iPhone 里谢媒（内购）和苹果的退款通知');
+  const N = F.notices;
+  ok(IAP_THANKS_PRODUCTS.map((p) => p.id).join(',') === [8, 520, 1048, 1599, 1999, 7499].map((y) => `com.wh.hongniang.thanks.${y}`).join(',') && IAP_THANKS_PRODUCTS.every((p) => p.kind === 'thanks' && p.micro === 0 && p.fen === p.yuan * 100)
+    && iapProduct('com.wh.hongniang.thanks.520')?.kind === 'thanks' && iapProduct('com.wh.hongniang.thanks.8')?.fen === 800 && iapProduct('com.wh.hongniang.thanks.66') === null && iapProduct('com.wh.hongniang.beans.5')?.kind === 'beans'
+    // The web shortcuts that are not App Store products (1040, 1560, 2080, 10000) are not accepted as purchases
+    && [1040, 1560, 2080, 10000].every((y) => iapProduct(`com.wh.hongniang.thanks.${y}`) === null),
+  '谢媒的商品：com.wh.hongniang.thanks.520 / 1048 / 1599 / 1999 / 7499，外加临时的测试档 8 元（800 分），不带牵豆；别的金额（包括网页上的快捷数 1040 / 1560 / 2080 / 10000）不认');
+  const store = new FakeStore();
+  const wallet = new FakeWallet();
+  const paid: { no: string; sandbox: boolean }[] = [];
+  const refunded: string[] = [];
+  const t = { on: false, failPaid: 0, says: 'void' };
+  const thanks = {
+    on: async () => t.on, marriageOf: async () => 77n,
+    paid: async (o: PayOrder, sandbox: boolean) => { if (t.failPaid > 0) { t.failPaid--; throw new Error('数据库断了'); } paid.push({ no: o.orderNo, sandbox }); },
+    refunded: async (o: PayOrder) => { refunded.push(o.orderNo); return t.says; },
+  };
+  const settings = async () => ({ on: true, sandboxAll: false, sandboxUsers: [F.userId] });
+  const core = new IapCore({ store, wallet, settings, secret: F.secret, roots: [F.root], mergedFrom: noMerge, thanks });
+  const meta = { ip: '1.2.3.4', ua: 'PeiwanApp/iOS test' };
+  const fin = (name: string, user = USER) => core.finish(user, C[name], meta);
+
+  ok((await core.config(USER)).thanksProducts.length === 0, '谢媒的总开关关着：取配置时不给谢媒的商品（App 里不出入口）');
+  t.on = true;
+  ok((await core.config(USER)).thanksProducts.map((p) => `${p.id}=${p.yuan}`).join(' ') === [8, 520, 1048, 1599, 1999, 7499].map((y) => `com.wh.hongniang.thanks.${y}=${y}`).join(' ') && (await core.config(USER)).products.length === 6,
+    '开了：取配置时多出谢媒的五档和临时的 8 元测试档；充牵豆的六档照旧');
+  const bare = new IapCore({ store: new FakeStore(), wallet: new FakeWallet(), settings, secret: F.secret, roots: [F.root], mergedFrom: noMerge });
+  const nb = await bare.finish(USER, C.thanks520, meta);
+  ok(nb.state === 'rejected' && nb.finish === false && nb.reason === 'iap_rejected', '服务器上谢媒没接上：不认，finish = false（这笔购买留在苹果那边）', nb);
+
+  const a = await fin('thanks520');
+  const o = store.orders[0];
+  ok(a.state === 'credited' && a.finish === true && a.beans === '0' && a.balance === null && /520\.00/.test(a.message) && a.productId === 'com.wh.hongniang.thanks.520', '谢 520：收下了，finish = true；不加牵豆', a);
+  ok(store.orders.length === 1 && o.orderNo === 'AP2000000877770001' && o.biz === 'thanks' && o.bizId === 77n && o.amount === 52_000 && o.creditMicro === 0n && o.channel === 'apple_iap' && o.status === 'paid' && o.title === '一线牵 谢媒'
+    && wallet.ledger.length === 0 && paid.length === 1 && paid[0].no === o.orderNo && paid[0].sandbox === false && store.lastNotify().result === 'credited' && store.lastNotify().note === '谢媒',
+  '　建了一张谢媒的订单（平台收、苹果内购、520 元、记着是哪一对）；牵豆流水没有动；交给谢媒那边记推荐奖励', { ...o, id: String(o.id), userId: String(o.userId), creditMicro: String(o.creditMicro), bizId: String(o.bizId) });
+  const b = await fin('thanks520');
+  ok(b.state === 'dup' && b.finish === true && store.orders.length === 1 && paid.length === 2, '同一张再交：还是一张订单，finish = true（记奖励那一步会再叫一次，它自己认得出记过了）', b);
+  const other = await fin('thanks520', 1002n);
+  ok(other.state === 'rejected' && other.reason === 'iap_not_yours' && other.finish === false, '别的账号拿这张来交 → 不认');
+  ok((await fin('thanksOther')).reason === 'iap_rejected', '不是这五档的谢媒商品 → 不认');
+
+  t.failPaid = 1;
+  let threw = '';
+  try { await fin('thanksSandbox'); } catch (e) { threw = String((e as Error).message); }
+  ok(threw === '数据库断了' && store.orders.length === 2 && store.orders[1].orderNo === 'AS2000000877770002' && store.orders[1].amount === 749_900 && paid.length === 2, '沙盒里谢 7499，订单建上了、记奖励那一步出错：接口报错（App 不会告诉苹果「交付完了」）');
+  const again = await fin('thanksSandbox');
+  ok(again.finish === true && store.orders.length === 2 && paid.length === 3 && paid[2].sandbox === true && paid[2].no === 'AS2000000877770002', '　再交上来：奖励那一步补上了（标着是沙盒的），finish = true', again);
+
+  // Apple's server notifications
+  const n = (name: string) => core.serverNotify(N[name], '17.1.1.1');
+  let r = await n('refundThanks');
+  ok(r.ok && r.note === 'void' && refunded.join() === 'AP2000000877770001' && store.lastNotify().result === 'refund' && /奖励已作废/.test(store.lastNotify().note) && store.lastNotify().verified === true,
+    '苹果通知：这笔谢媒被退款了 → 叫谢媒那边把奖励收回，留底里写着结果', [r, store.lastNotify().note]);
+  t.says = 'late';
+  r = await n('refundThanks');
+  ok(r.ok && r.note === 'late' && /收不回来/.test(store.lastNotify().note), '　奖励已经发出去的：留底里写明要人工处理');
+  await fin('good');
+  const beansBefore = wallet.beans(USER);
+  r = await n('refundBeans');
+  ok(r.ok && refunded.length === 2 && wallet.beans(USER) === beansBefore && beansBefore === 5 && store.lastNotify().result === 'ignored' && /充牵豆的退款不处理/.test(store.lastNotify().note), '充牵豆的那一笔被退款：照旧不处理，牵豆不扣回', store.lastNotify().note);
+  ok((await n('refundUnknown')).ok && /没有这笔订单/.test(store.lastNotify().note) && (await n('otherType')).ok && /这种通知不用处理/.test(store.lastNotify().note) && (await n('otherBundle')).ok && /不是这个 App/.test(store.lastNotify().note) && refunded.length === 2,
+    '没交上来过的交易、别的种类的通知、别的 App 的通知：收下、留底、什么都不做');
+  r = await n('otherRoot');
+  ok(!r.ok && store.lastNotify().verified === false && store.lastNotify().result === 'rejected' && refunded.length === 2, '别人自己造的证书签的通知：不认（回错误）', r);
+  r = await n('innerTampered');
+  ok(r.ok && store.lastNotify().result === 'ignored' && refunded.length === 2, '外面一层是好的、里面的交易被改过：不动任何东西', r);
+  ok(!(await core.serverNotify(undefined, '')).ok && !(await core.serverNotify('abc', '')).ok && !(await core.serverNotify({ a: 1 }, '')).ok && !(await core.serverNotify(C.good, '')).ok === false,
+    '空的、乱七八糟的：不认；拿一张普通的交易凭证当通知发来：验得过但里面没有交易，什么都不做');
+  const real = new IapCore({ store: new FakeStore(), wallet: new FakeWallet(), settings, secret: F.secret, mergedFrom: noMerge, thanks });
+  const realAll = await Promise.all(Object.values(N).map((x) => real.serverNotify(x, '')));
+  ok(realAll.every((x) => !x.ok) && refunded.length === 2, `**线上的认法（只认苹果的根证书）下，这 ${realAll.length} 条假通知一条都不认**`);
+}
+
 // ---------- 六、接数据库的那一层和后台的设置（iap.service.ts），用一个假的 Prisma ----------
 
 /** 假的 Prisma：只有内购用到的那几张表、那几个动作；唯一键撞了报的错和真的一样（code = P2002） */
@@ -384,7 +462,8 @@ async function service() {
   const wallet = new FakeWallet();
   const MASTER = '0123456789abcdef'.repeat(4);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const svc = new IapService(prisma as any, wallet as any, { get: (k: string) => (k === 'MASTER_KEY' ? MASTER : undefined) } as any);
+  const marry = { settings: async () => ({ on: false }), core: { marriageIdOf: async () => 0n, onThanksPaid: async () => 'none', onThanksRefunded: async () => 'none' } };
+  const svc = new IapService(prisma as any, wallet as any, { get: (k: string) => (k === 'MASTER_KEY' ? MASTER : undefined) } as any, marry as any);
   const thrown = async (fn: () => Promise<unknown>) => { try { await fn(); return ''; } catch (e) { return String((e as Error).message); } };
 
   const g0 = await svc.adminGet();
@@ -411,7 +490,7 @@ async function service() {
   const cfg = await svc.core.config(1001n);
   ok(/^[0-9a-f-]{36}$/.test(cfg.accountToken) && cfg.accountToken !== iapAccountToken(1001n, MASTER) && cfg.accountToken === (await svc.core.config(1001n)).accountToken && cfg.on === true,
     '账号编号用的密钥是从 MASTER_KEY 派生出来的（不是 MASTER_KEY 本身），同一个账号每次一样');
-  ok(/MASTER_KEY/.test(await thrown(async () => new IapService(prisma as any, wallet as any, { get: () => 'short' } as any))), 'MASTER_KEY 不对：起不来（和消息加密那边一样的要求）');
+  ok(/MASTER_KEY/.test(await thrown(async () => new IapService(prisma as any, wallet as any, { get: () => 'short' } as any, marry as any))), 'MASTER_KEY 不对：起不来（和消息加密那边一样的要求）');
 
   // 真的那一层数据库动作 + 假凭证（认假链的根）
   const store = new PrismaIapStore(prisma as any);
@@ -439,12 +518,12 @@ async function service() {
   // 两个请求同时交同一笔、后到的那个在流水表上撞了唯一键（真的 credit 这时是整笔回滚、抛错）：接上去的那一层要当成「加过了」，不能把错抛给 App
   let calls = 0;
   const racy = { credit: async () => { calls++; if (calls === 1) throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }); return { added: false, balance: '5.00' }; } };
-  const svc2 = new IapService(prisma as any, racy as any, { get: () => MASTER } as any);
+  const svc2 = new IapService(prisma as any, racy as any, { get: () => MASTER } as any, marry as any);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const viaSvc = await (svc2.core as any).d.wallet.credit(USER, 5 * MICRO, 'iap:1', 'x');
   ok(viaSvc.added === false && viaSvc.balance === '5.00' && calls === 2, '加牵豆时撞了唯一键（另一个请求刚加完）：再问一次，回「加过了」，不报错');
   const broken = { credit: async () => { throw new Error('数据库连不上'); } };
-  const svc3 = new IapService(prisma as any, broken as any, { get: () => MASTER } as any);
+  const svc3 = new IapService(prisma as any, broken as any, { get: () => MASTER } as any, marry as any);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ok((await thrown(() => (svc3.core as any).d.wallet.credit(USER, 5 * MICRO, 'iap:1', 'x'))) === '数据库连不上', '别的错照样抛出去（App 收到的是出错，不会告诉苹果「交付完了」）');
 
@@ -456,7 +535,7 @@ async function service() {
     '某个账号入没入过某一笔：只看进账流水（type = topup）里那个账号、那个键');
 }
 
-void flow().then(service).then(() => {
+void flow().then(service).then(thanksIap).then(() => {
   console.log(failed ? `\n有 ${failed} 项不对` : '\n全部通过');
   process.exit(failed ? 1 : 0);
 }, (e) => {

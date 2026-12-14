@@ -2,7 +2,7 @@ import { MutableRefObject, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, reasonOf } from '../api';
 import { hnNative, openNativeChat, openNativeH5 } from '../bridge';
-import { Ic, Nav, useBack, useToast } from '../hn';
+import { Ic, KycFeeLine, Nav, useBack, useToast } from '../hn';
 import { useApp } from '../store';
 import { payEnv } from '../pay';
 import { PayTag, TripPayPlan } from '../trippay';
@@ -358,7 +358,7 @@ export function TripDetailPage() {
       )}
       {needKyc && (
         <Confirm
-          title="先完成真人认证" body="约单要先做真人认证（身份证 + 刷脸），认证一次 1 牵豆。认证完回到这条线路。" ok="去认证"
+          title="先完成真人认证" body={<>约单要先做真人认证（身份证 + 刷脸），<KycFeeLine />。认证完回到这条线路。</>} ok="去认证"
           // 在 App 的大厅里：让 App 另开一页去认证（大厅的网页容器用不了摄像头），认证完那一页自己关掉，回到这里再点一次约单
           onOk={() => { if (!openNativeH5('/kyc?next=/me')) nav(`/kyc?next=${encodeURIComponent(`/trip/${d.id}`)}`); }} onClose={() => setNeedKyc(false)}
         />

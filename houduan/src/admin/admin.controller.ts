@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { Throttle } from '../common/rate-limit.guard';
 import { SrsService } from '../srs/srs.service';
@@ -10,11 +10,12 @@ import { MessageService } from '../im/message.service';
 import { GroupService } from '../im/group.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { DeepService } from '../hn/deep.service';
+import { CardService } from '../hn/card.service';
 import { TripService } from '../trip/trip.service';
 import { EventService } from '../event/event.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { getMatchConfig, setMatchConfig } from '../common/chat-gate';
-import { getKycRequired, setKycRequired } from '../common/kyc-gate';
+import { getKycFeeMicro, getKycRequired, kycFeeBeans, kycFeeMicroOf, setKycFeeMicro, setKycRequired } from '../common/kyc-gate';
 import { OpLogService } from '../common/op-log';
 import { BUILTIN_GROUPS, getExtraWords, setExtraWords } from '../common/badwords';
 import { beans, getVideoPriceMicro, setVideoPrice } from '../common/video-fee';
@@ -30,6 +31,7 @@ export class AdminController {
     private readonly groups: GroupService,
     private readonly aiWallet: AiWalletService,
     private readonly deep: DeepService,
+    private readonly cards: CardService,
     private readonly trips: TripService,
     private readonly events: EventService,
     private readonly prisma: PrismaService,
@@ -248,14 +250,23 @@ export class AdminController {
   @Get('kyc/config')
   @UseGuards(AdminGuard)
   async kycConfig() {
-    return { required: await getKycRequired(this.prisma, true) };
+    return { required: await getKycRequired(this.prisma, true), feeBeans: kycFeeBeans(await getKycFeeMicro(this.prisma, true)) };
   }
 
-  /** 打开 / 关闭实人认证门槛：{ required: boolean }，改完最多 30 秒生效 */
+  /**
+   * 打开 / 关闭实人认证门槛：{ required?: boolean }；what one verification costs: { feeBeans?: number } (0–100 beans, at most two
+   * decimals). Each is changed only when it is given. 改完最多 30 秒生效。
+   */
   @Put('kyc/config')
   @UseGuards(AdminGuard)
-  async setKycConfig(@Body() body: { required?: boolean }) {
-    return { required: await setKycRequired(this.prisma, !!body?.required) };
+  async setKycConfig(@Body() body: { required?: unknown; feeBeans?: unknown }) {
+    if (body?.feeBeans !== undefined) {
+      const micro = kycFeeMicroOf(body.feeBeans);
+      if (micro === null) throw new BadRequestException('认证费用填 0～100 的数，最多两位小数（单位：牵豆）');
+      await setKycFeeMicro(this.prisma, micro);
+    }
+    if (typeof body?.required === 'boolean') await setKycRequired(this.prisma, body.required);
+    return this.kycConfig();
   }
 
   // ---------- 操作日志、违法有害词（2026-12-02，见 common/op-log.ts、common/badwords.ts） ----------
@@ -290,6 +301,17 @@ export class AdminController {
   @UseGuards(AdminGuard)
   users(@Query('keyword') keyword?: string, @Query('cat') cat?: string, @Query('page') page?: string, @Query('size') size?: string) {
     return this.admin.listUsers(keyword?.trim() || undefined, cat, Number(page) || 1, Number(size) || 20);
+  }
+
+  /**
+   * One person's portrait for the back office (the user list → click a row): photos, the answers of the profile questions, what
+   * the AI wrote after the deep chat, the "needs attention" notes. Same shape as GET /hn/card/me, seen as the person sees it.
+   */
+  @Get('users/:id/card')
+  @UseGuards(AdminGuard)
+  userCard(@Param('id') id: string) {
+    if (!/^\d{1,19}$/.test(id)) throw new BadRequestException('用户不存在');
+    return this.cards.card(0n, BigInt(id), true);
   }
 
   @Post('users/:id/hidden')

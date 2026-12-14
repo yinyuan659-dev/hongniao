@@ -11,6 +11,6 @@ import { MatchModule } from '../match/match.module';
   imports: [AuthModule, AiModule, MatchModule],
   controllers: [HnController],
   providers: [HnService, DeepService, CardService],
-  exports: [HnService, DeepService],
+  exports: [HnService, DeepService, CardService],
 })
 export class HnModule {}

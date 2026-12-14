@@ -84,7 +84,7 @@ function Login({ onDone }: { onDone: () => void }) {
 export function App() {
   const [authed, setAuthed] = useState(!!getToken());
   const [route, setRoute] = useState<Route>(parseHash());
-  /** 菜单上的红色数字：等审核的线路（含领队介绍）、没处理的举报、要平台处理的旅行款、等审核的收款码 */
+  /** 菜单上的红色数字：等审核的线路（含领队介绍）、没处理的举报、要平台处理的旅行款、等审核的收款码、要处理的提现申请（待打款 + 说没收到） */
   const [badges, setBadges] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -103,11 +103,11 @@ export function App() {
       get<{ counts: Record<string, number> }>('/pay/orders', { size: 1 }).catch(() => null),
       // 等审核的收款码
       get<{ review: number }>('/pay/payees', { cat: 'review' }).catch(() => null),
-      // Referral rewards waiting to be paid out, or disputed by the referrer
-      get<{ counts: Record<string, number> }>('/marry/rewards', { size: 1 }).catch(() => null),
+      // Withdrawals of referral rewards waiting to be paid, or disputed by the referrer
+      get<{ counts: Record<string, number> }>('/marry/withdraws', { size: 1 }).catch(() => null),
     ]).then(([t, r, p, y, w]) => setBadges({
       trips: (t?.counts?.review ?? 0) + (t?.intros?.length ?? 0), reports: r?.length ?? 0,
-      refunds: p?.counts?.dispute ?? 0, payees: y?.review ?? 0, rewards: (w?.counts?.todo ?? 0) + (w?.counts?.dispute ?? 0),
+      refunds: p?.counts?.dispute ?? 0, payees: y?.review ?? 0, rewards: (w?.counts?.pending ?? 0) + (w?.counts?.dispute ?? 0),
     }));
   }, []);
   // 进来取一次；之后每分钟取一次、换页面时取一次（审完一条、处理完一条以后数字跟着变）

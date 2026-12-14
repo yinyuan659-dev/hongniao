@@ -50,21 +50,29 @@ export class MarryController {
     return this.marry.core.respond(userId, idOf(body.peerId), body.yes);
   }
 
-  /** The rewards I earned as a referrer: amounts and progress (never who paid) */
+  /** The rewards I earned as a referrer: frozen / withdrawable / on the way / paid, every reward (never who paid), my withdrawals */
   @Get('rewards')
   rewards(@CurrentUser() userId: bigint) {
     return this.marry.core.rewards(userId);
   }
 
-  /** "I got it" */
-  @Post('rewards/:id/received')
+  /** Withdraw everything that is withdrawable right now → the same answer as GET rewards */
+  @Post('withdraw')
+  @HttpCode(200)
+  @Throttle(20, 600)
+  withdraw(@CurrentUser() userId: bigint) {
+    return this.marry.core.withdraw(userId);
+  }
+
+  /** "I got it" (a withdrawal the platform marked as paid) */
+  @Post('withdraw/:id/received')
   @HttpCode(200)
   received(@CurrentUser() userId: bigint, @Param('id') id: string) {
     return this.marry.core.received(userId, idOf(id));
   }
 
   /** { note? }: "nothing arrived" */
-  @Post('rewards/:id/dispute')
+  @Post('withdraw/:id/dispute')
   @HttpCode(200)
   @Throttle(20, 600)
   dispute(@CurrentUser() userId: bigint, @Param('id') id: string, @Body() body: { note?: unknown }) {
@@ -72,7 +80,7 @@ export class MarryController {
   }
 }
 
-/** Platform back office: the switch and the fee rates, marriage records (revoke), referral rewards (mark as paid, settle disputes) */
+/** Platform back office: the switch, fees, freezes and the smallest withdrawal; marriage records (revoke); referral rewards (hold / release); withdrawals (mark as paid, settle, reject) */
 @Controller('admin/marry')
 @UseGuards(AdminGuard)
 export class MarryAdminController {
@@ -83,9 +91,9 @@ export class MarryAdminController {
     return this.marry.adminConfig();
   }
 
-  /** { on?, feeBpAlipay?, feeBpWechat? } */
+  /** { on?, feeBpAlipay?, feeBpWechat?, feeBpApple?, freezeDaysAlipay?, freezeDaysApple?, withdrawMinYuan? } */
   @Put('config')
-  setConfig(@Body() body: { on?: unknown; feeBpAlipay?: unknown; feeBpWechat?: unknown }) {
+  setConfig(@Body() body: Record<string, unknown>) {
     return this.marry.adminSetConfig(body ?? {});
   }
 
@@ -107,20 +115,41 @@ export class MarryAdminController {
     return this.marry.adminRewards({ status, who, beforeId, size });
   }
 
-  /** { note? }: the administrator paid the referrer by hand */
-  @Post('rewards/:id/sent')
+  /** { hold: boolean, reason? }: put one reward aside (it cannot be withdrawn) / release it */
+  @Post('rewards/:id/hold')
+  @HttpCode(200)
+  async hold(@Param('id') id: string, @Body() body: { hold?: unknown; reason?: unknown }) {
+    if (typeof body?.hold !== 'boolean') throw new BadRequestException('参数不正确');
+    await this.marry.core.rewardHold(idOf(id), body.hold, typeof body?.reason === 'string' ? body.reason : '');
+    return { ok: true };
+  }
+
+  @Get('withdraws')
+  withdraws(@Query('status') status?: string, @Query('who') who?: string, @Query('beforeId') beforeId?: string, @Query('size') size?: string) {
+    return this.marry.adminWithdraws({ status, who, beforeId, size });
+  }
+
+  /** { note? }: the administrator paid this withdrawal by hand */
+  @Post('withdraws/:id/sent')
   @HttpCode(200)
   async sent(@Param('id') id: string, @Body() body: { note?: unknown }) {
     await this.marry.core.markSent(idOf(id), typeof body?.note === 'string' ? body.note : '');
     return { ok: true };
   }
 
-  /** { to: 'done' | 'hold' | 'todo', reason? } */
-  @Post('rewards/:id/move')
+  /** Settle a paid / disputed withdrawal as received */
+  @Post('withdraws/:id/done')
   @HttpCode(200)
-  async move(@Param('id') id: string, @Body() body: { to?: unknown; reason?: unknown }) {
-    if (body?.to !== 'done' && body?.to !== 'hold' && body?.to !== 'todo') throw new BadRequestException('参数不正确');
-    await this.marry.core.adminMove(idOf(id), body.to, typeof body?.reason === 'string' ? body.reason : '');
+  async done(@Param('id') id: string) {
+    await this.marry.core.adminDone(idOf(id));
+    return { ok: true };
+  }
+
+  /** { reason }: turn down a withdrawal that has not been paid; its rewards are withdrawable again */
+  @Post('withdraws/:id/reject')
+  @HttpCode(200)
+  async reject(@Param('id') id: string, @Body() body: { reason?: unknown }) {
+    await this.marry.core.reject(idOf(id), typeof body?.reason === 'string' ? body.reason : '');
     return { ok: true };
   }
 }

@@ -1,7 +1,7 @@
 import { CSSProperties, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, reasonOf } from '../api';
-import { Ic, Nav, Orb, useBack, useToast } from '../hn';
+import { IdNoField, Ic, Nav, Orb, useBack, useToast } from '../hn';
 import { saveKycPending } from './KycResult';
 
 interface KycStatus {
@@ -16,7 +16,7 @@ interface KycStatus {
 
 /**
  * 实人认证（身份证 + 刷脸，一次完成）。并进基础画像的最后一步。
- * ¥1 从 AI 余额扣（成本价不加价），通过才扣；只存是否通过和证号哈希，不存证号明文、不存人脸照片。
+ * 费用从牵豆里扣，通过才扣（多少是后台的设置，默认 2 牵豆；2026-12-14 以前固定 1 牵豆、写的是「成本价不加价」，那句话已经从页面上拿掉）；只存是否通过和证号哈希，不存证号明文、不存人脸照片。
  * 样稿：design/04-kyc.html。网址带 ?next=要返回的路径（认证完回那里）。
  */
 export function KycPage() {
@@ -101,14 +101,14 @@ export function KycPage() {
         <div className="hn-glass" style={{ borderRadius: 20, padding: '2px 14px 12px', marginTop: 16 }}>
           <Feat ic="shield" title="确认是你本人、已满 18 岁" sub="防骗子、防未成年，相亲更安心" />
           <Feat ic="lock" title="只存「是否通过」" sub="不保存身份证号明文，不保存人脸照片" />
-          <Feat ic="wallet" title={`本次 ${st.feeYuan} 牵豆`} sub="按成本价，平台不加价；认证不通过不扣" />
+          <Feat ic="wallet" title={`本次 ${st.feeYuan} 牵豆`} sub="认证通过才扣，不通过不扣" />
         </div>
 
         <div style={{ marginTop: 16 }}>
           <div className="hn-t3" style={{ marginBottom: 6 }}>真实姓名</div>
           <div className="hn-field"><input value={name} maxLength={20} placeholder="与身份证一致" onChange={(e) => setName(e.target.value)} /></div>
           <div className="hn-t3" style={{ margin: '12px 0 6px' }}>身份证号</div>
-          <div className="hn-field"><input value={idNo} maxLength={18} inputMode="numeric" placeholder="18 位身份证号码" onChange={(e) => setIdNo(e.target.value.replace(/[^0-9Xx]/g, '').toUpperCase().slice(0, 18))} /></div>
+          <IdNoField value={idNo} onChange={setIdNo} />
         </div>
 
         <div className="hn-row" style={{ justifyContent: 'space-between', marginTop: 14 }}>

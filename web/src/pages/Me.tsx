@@ -6,7 +6,7 @@ import { wsManager } from '../ws';
 import { ScanFlow } from './ChatList';
 import { ScanIcon } from '../components/QrScanner';
 import { SYSTEM, langChoice, languages, setLang, t } from '../i18n';
-import { Ic } from '../hn';
+import { Ic, KycFeeLine } from '../hn';
 import { FLASH_KEY } from './KycResult';
 
 /** 画像卡片上深聊按钮的字 */
@@ -89,7 +89,7 @@ export function MePage() {
   /** Who invited me; null = not loaded yet (the row then shows no value) */
   const [inviter, setInviter] = useState<{ bound: boolean; inviter: { nickname: string } | null } | null>(null);
   const [married, setMarried] = useState(false);
-  /** null = no row; otherwise the amount not paid out yet */
+  /** null = no row; otherwise the amount that can be withdrawn right now */
   const [rewards, setRewards] = useState<string | null>(null);
   /** 并号后回到原来的账号时的一次性提示 */
   const [flash, setFlash] = useState('');
@@ -105,7 +105,7 @@ export function MePage() {
     api<{ bound: boolean; inviter: { nickname: string } | null }>('/app/invite/inviter').then(setInviter).catch(() => {});
     // Marriage / referral rewards (pages/Marry.tsx): rows appear only when there is something behind them
     api<{ on: boolean; married: unknown }>('/marry/mine').then((m) => setMarried(!!m.married)).catch(() => {});
-    api<{ on: boolean; list: unknown[]; waiting: string }>('/marry/rewards').then((r) => setRewards(r.on || r.list.length > 0 ? r.waiting : null)).catch(() => {});
+    api<{ on: boolean; list: unknown[]; available: string }>('/marry/rewards').then((r) => setRewards(r.on || r.list.length > 0 ? r.available ?? '0.00' : null)).catch(() => {});
     // 并号后回到原来的账号：顶上提示一次
     try {
       const f = sessionStorage.getItem(FLASH_KEY);
@@ -245,20 +245,22 @@ export function MePage() {
         {needKyc && <Cell icon="shield" color="#ff9500" title="真人认证" onClick={() => nav('/kyc?next=/me')}><Val value="未完成" dot /></Cell>}
         <Cell icon="lock" color="#007aff" title="登录设备" onClick={() => nav('/devices')}><Val value={deviceCount === null ? undefined : `${deviceCount} 台`} /></Cell>
       </div>
-      {needKyc && <div className="me-gf">做过真人认证才能发消息、发动态、评论、语音和视频见面、参加活动。认证一次 1 牵豆。</div>}
+      {needKyc && <div className="me-gf">做过真人认证才能发消息、发动态、评论、语音和视频见面、参加活动。<KycFeeLine />。</div>}
 
       <div className="me-gh">{t('me.group.tools')}</div>
       <div className="me-card">
         {/* 领队后台：只有平台设成领队的人有这一行（发布线路、看约单、改名额） */}
             {me.isLeader && <Cell icon="car" color="#ff3d63" title="领队后台" onClick={() => nav('/leader')}><Val /></Cell>}
-            {/* 收款方式（支付第 2 步）：自己的微信 / 支付宝收款码。现在只有领队用得上（收旅行款），所以只有领队有这一行；以后发推荐奖励也用它 */}
-            {me.isLeader && <Cell icon="wallet" color="#12b76a" title="收款方式" onClick={() => nav('/payee')}><Val /></Cell>}
+            {/* 收款方式（支付第 2 步）：自己的微信 / 支付宝收款码。领队用它收旅行款。
+                2026-12-14 (owner): shown to everyone who has done the real-person verification as well — a referrer's withdrawal is paid to
+                this code, and uploading one needs the verification anyway. Leaders keep the row whether verified or not. */}
+            {(me.isLeader || real) && <Cell icon="wallet" color="#12b76a" title="收款方式" onClick={() => nav('/payee')}><Val /></Cell>}
         <Cell icon="link" color="#af52de" title={t('me.inviteCard')} onClick={() => nav('/invite-card')}><Val /></Cell>
         {/* My inviter: who referred me. Not bound yet → fill in the 6-digit ID there (once, never changes) */}
         <Cell icon="users" color="#ff9f0a" title={t('me.inviter')} onClick={() => nav('/inviter')}>
           <Val value={inviter === null ? undefined : inviter.bound ? inviter.inviter?.nickname ?? '' : t('me.inviterNone')} />
         </Cell>
-        {rewards !== null && <Cell icon="wallet" color="#12b76a" title="推荐奖励" onClick={() => nav('/rewards')}><Val value={Number(rewards) > 0 ? `待发 ¥${rewards}` : undefined} /></Cell>}
+        {rewards !== null && <Cell icon="wallet" color="#12b76a" title="推荐奖励" onClick={() => nav('/rewards')}><Val value={Number(rewards) > 0 ? `可提现 ¥${rewards}` : undefined} /></Cell>}
         {married && <Cell icon="heart" color="#ff3d63" title="我们结婚了" onClick={() => nav('/marry')}><Val /></Cell>}
       </div>
 

@@ -25,11 +25,50 @@ export class NeedKycException extends ForbiddenException {
 }
 
 const KEY_REQUIRED = 'kyc_required';
-/** 实人认证费用（微元）：¥1，成本价，不加手续费 */
-export const KYC_FEE_MICRO = 1_000_000;
+const KEY_FEE = 'kyc_fee_micro';
+/**
+ * What one real-person verification costs, in micro-yuan (1 bean = 1 yuan = 1,000,000). An admin setting since 2026-12-14
+ * (sys_setting kyc_fee_micro; Pay → switches and parameters). Until then it was a fixed 1 bean, the provider's cost price.
+ * The owner raised the default to 2: beans bought in the iPhone App lose Apple's commission, so 1 bean no longer covers the cost.
+ * The same amount is what a face check for account recovery / merging takes (kyc/recover.service.ts; there the platform pays
+ * when the balance is short). Read through a 30-second cache like the switch above; a change applies to checks finished afterwards.
+ */
+export const KYC_FEE_DEFAULT_MICRO = 2_000_000;
+export const KYC_FEE_MAX_MICRO = 100_000_000;
+/** A fee an administrator may set: 0 (free) to 100 beans, at most two decimals */
+export const validKycFeeMicro = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= KYC_FEE_MAX_MICRO && v % 10_000 === 0;
 
 let cache: { at: number; on: boolean } | null = null;
+let feeCache: { at: number; micro: number } | null = null;
 const CACHE_MS = 30_000;
+
+export async function getKycFeeMicro(prisma: PrismaService, fresh = false): Promise<number> {
+  if (!fresh && feeCache && Date.now() - feeCache.at < CACHE_MS) return feeCache.micro;
+  const row = await prisma.sysSetting.findUnique({ where: { key: KEY_FEE } });
+  // Digits only: Number('') is 0, and an empty value must not quietly make the verification free
+  const n = row && /^\d{1,9}$/.test(row.value) ? Number(row.value) : NaN;
+  const micro = validKycFeeMicro(n) ? n : KYC_FEE_DEFAULT_MICRO;
+  feeCache = { at: Date.now(), micro };
+  return micro;
+}
+
+export async function setKycFeeMicro(prisma: PrismaService, micro: number): Promise<number> {
+  await prisma.sysSetting.upsert({ where: { key: KEY_FEE }, create: { key: KEY_FEE, value: String(micro) }, update: { value: String(micro) } });
+  feeCache = { at: Date.now(), micro };
+  return micro;
+}
+
+/** What an administrator typed, in beans (2, 1.5, 0) → micro-yuan; null when it is not a fee that may be set */
+export function kycFeeMicroOf(beans: unknown): number | null {
+  if (typeof beans !== 'number' || !Number.isFinite(beans)) return null;
+  const micro = Math.round(beans * 1_000_000);
+  // More than two decimals (1.234) must be refused, not rounded behind the administrator's back
+  return validKycFeeMicro(micro) && Math.abs(micro - beans * 1_000_000) < 0.5 ? micro : null;
+}
+
+/** "2" / "1.5" / "0.01": a fee the way pages write it */
+export const kycFeeBeans = (micro: number): string => String(Number((micro / 1_000_000).toFixed(2)));
 
 /** 后台开关：是否要求实人认证才能聊天 / 发动态 / 评论（默认关） */
 export async function getKycRequired(prisma: PrismaService, fresh = false): Promise<boolean> {

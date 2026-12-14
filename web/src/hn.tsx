@@ -1,5 +1,6 @@
-import { CSSProperties, ReactNode, useCallback, useState } from 'react';
+import { CSSProperties, ReactNode, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api } from './api';
 import { hnNative, inNativeApp } from './bridge';
 import './hn.css';
 
@@ -25,6 +26,31 @@ export function IcpFooter() {
 }
 
 /**
+ * What one real-person verification costs is an admin setting since 2026-12-14 (it used to be a fixed 1 bean, written into a
+ * dozen sentences). Every sentence that names the amount now asks the server: GET /kyc/status → feeBeans ("2").
+ * Asked once per page load and shared; null while it is not known (not signed in, offline).
+ */
+let kycFeeAsked: Promise<string | null> | null = null;
+export function useKycFee(): string | null {
+  const [fee, setFee] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    kycFeeAsked ??= api<{ feeBeans?: string; feeYuan?: string }>('/kyc/status')
+      .then((s) => s.feeBeans ?? (s.feeYuan ? String(Number(s.feeYuan)) : null))
+      // Not cached when it failed: the next page that needs it asks again
+      .catch(() => { kycFeeAsked = null; return null; });
+    void kycFeeAsked.then((f) => { if (alive) setFee(f); });
+    return () => { alive = false; };
+  }, []);
+  return fee;
+}
+/** "认证一次 2 牵豆" — or, while the amount is not known, a sentence without a number (never a made-up one) */
+export function KycFeeLine() {
+  const fee = useKycFee();
+  return <>{fee ? `认证一次 ${fee} 牵豆` : '认证要扣牵豆，多少以认证页上写的为准'}</>;
+}
+
+/**
  * 「先完成真人认证」的弹框：后台开着「必须先认证」、这个人又没认证时，发消息 / 发动态 / 评论被服务器拒了（reason / code = need_kyc）就弹它。
  * what：这一步是在干什么（「发消息」「发动态」「评论」）；next：认证完回到哪一页。
  * 活动、约单那几页用的是 trip.tsx 的 Confirm（它们在 App 的大厅里还要另开一页去认证），不走这里。
@@ -35,7 +61,7 @@ export function NeedKycDialog({ what, next, onClose }: { what: string; next: str
     <div className="mask" onClick={onClose}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
         <h3>先完成真人认证</h3>
-        <p>{what}要先做真人认证（身份证 + 刷脸），认证一次 1 牵豆。</p>
+        <p>{what}要先做真人认证（身份证 + 刷脸），<KycFeeLine />。</p>
         <button className="btn" onClick={() => { onClose(); nav(`/kyc?next=${encodeURIComponent(next)}`); }}>去认证</button>
         <div className="muted" style={{ marginTop: 14, fontSize: 14, cursor: 'pointer' }} onClick={onClose}>以后再说</div>
       </div>
@@ -242,5 +268,52 @@ export function PortraitLink({ card, onOpen }: { card: CardData; onOpen: () => v
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What may go into an ID-number box: digits in the first 17 places, a digit or X in the 18th (a lowercase x becomes X).
+ * Anything else — spaces, dashes, an X in the wrong place — is dropped, so a pasted "5101 0519 ... 123x" comes out right.
+ */
+export function cleanIdNo(raw: string): string {
+  let out = '';
+  for (const ch of raw.toUpperCase()) {
+    if (out.length >= 18) break;
+    if (ch >= '0' && ch <= '9') out += ch;
+    else if (ch === 'X' && out.length === 17) out += ch;
+  }
+  return out;
+}
+
+/**
+ * The 18-character ID-number box (real-person verification, account recovery).
+ * It opens the digit keypad, which has no letters — and some ID numbers end in the letter X. So the box always has an "X" key
+ * of its own at its right end (first version: it only appeared after 17 digits, and nobody found it). The X is only valid as the
+ * 18th character: pressed earlier, the line under the box says so instead. A typed or pasted x / X is taken as well.
+ */
+export function IdNoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  /** Pressed the X key before 17 digits were in */
+  const [early, setEarly] = useState(false);
+  const ready = value.length === 17;
+  const done = value.length === 18;
+  return (
+    <>
+      <div className="hn-field">
+        {/* No maxLength on purpose: a pasted number with spaces must not be cut before cleanIdNo picks the 18 characters out */}
+        <input data-f="idno" value={value} inputMode="numeric" autoComplete="off" autoCapitalize="characters" placeholder="18 位身份证号码" onChange={(e) => { setEarly(false); onChange(cleanIdNo(e.target.value)); }} />
+        {!done && (
+          <button
+            type="button" className="hn-pill ghost" data-act="idno-x"
+            style={{ color: 'var(--hn-rose)', fontWeight: 800, fontSize: 15, padding: '0 14px', opacity: ready ? 1 : 0.55 }}
+            // Keep the keypad up: without this the tap takes the focus away from the box first
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { if (ready) { setEarly(false); onChange(value + 'X'); } else setEarly(true); }}
+          >X</button>
+        )}
+      </div>
+      <div className="hn-t3" data-info="idno-x" style={{ margin: '6px 4px 0', lineHeight: 1.6, ...(early ? { color: '#d92d20' } : {}) }}>
+        {early ? `X 只能是最后一位：先输完前 17 位数字（现在 ${value.length} 位），再点右边的「X」。` : '最后一位是字母 X 的：输完前 17 位数字后，点输入框右边的「X」。'}
+      </div>
+    </>
   );
 }

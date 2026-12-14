@@ -6,13 +6,17 @@ import UIKit
 import WebKit
 
 /*
- * In-app purchase of beans (StoreKit 2). The contract between the server, the web page and this file
+ * In-app purchases (StoreKit 2): beans, and since bridge version 2 (2026-12-14) thank-you payments ("谢媒"). The contract between the server, the web page and this file
  * is ios/对接约定-内购与推送.md, part 1. Change that document together with the Windows side before changing behaviour here.
  *
  * Who does what (contract section 2): the web top-up page only asks which products exist, shows them, tells native which one to buy
  * and waits for the result. Buying, handing the signed transaction (JWS) to the server and telling Apple "delivered"
  * (transaction.finish()) all happen here, so a purchase made right before the page closed or the network dropped
  * goes through the same delivery path later (section 6).
+ *
+ * Thank-you payments (contract section 11): five more consumables, com.wh.hongniang.thanks.<yuan>, listed by the server in
+ * config.thanksProducts while that feature is on. They are bought, delivered and finished exactly like beans; the server books an
+ * order instead of beans (the answer has beans "0" and no balance).
  */
 
 extension Notification.Name {
@@ -23,11 +27,17 @@ extension Notification.Name {
 /// Constants shared with the web container (HnViews.swift). Kept outside the main-actor class so they can be read from anywhere.
 enum IapBridge {
     /// Version of the web <-> native contract. Injected as `window.__hnIap`; old App versions do not have it.
-    static let version = 1
+    /// 2 = thank-you products are delivered too, and the `credited` event carries `productId`.
+    static let version = 2
     /// Goes into the same WKUserScript as `window.__hnBridge`. A container that injects this MUST route `type == "iap"` messages to IapCenter.
     static let userScript = "window.__hnIap=\(version);"
-    /// Our six consumables are `com.wh.hongniang.beans.<yuan>`. Transactions of anything else are not ours to deliver.
+    /// Our six bean consumables are `com.wh.hongniang.beans.<yuan>`.
     static let productPrefix = "com.wh.hongniang.beans."
+    /// The five thank-you consumables are `com.wh.hongniang.thanks.<yuan>`.
+    static let thanksPrefix = "com.wh.hongniang.thanks."
+    /// Transactions of anything else are not ours to deliver.
+    static func isOurs(_ productId: String) -> Bool { productId.hasPrefix(productPrefix) || productId.hasPrefix(thanksPrefix) }
+    static func isThanks(_ productId: String) -> Bool { productId.hasPrefix(thanksPrefix) }
 
     #if DEBUG
     /// Debug builds only: log page visibility events, to answer contract section 10
@@ -56,6 +66,8 @@ final class IapCenter {
         var on: Bool?
         var accountToken: String?
         var products: [Item]?
+        /// Thank-you products; empty or missing unless that feature is switched on
+        var thanksProducts: [Item]?
         var sandbox: Bool?
     }
 
@@ -120,7 +132,10 @@ final class IapCenter {
     private static let maxRetryDelay: TimeInterval = 600
     /// Coming back from the background re-checks unfinished transactions at most this often
     private static let foregroundSweepGap: TimeInterval = 60
-    private static let paidButNotDelivered = "已经付款，牵豆稍后自动到账"
+    /// What the page is told when the money left but the server has not booked the purchase yet
+    private static func paidButNotDelivered(_ productId: String) -> String {
+        IapBridge.isThanks(productId) ? "已经付款，这笔谢媒稍后会自动记上" : "已经付款，牵豆稍后自动到账"
+    }
 
     private func log(_ msg: String) { NSLog("[Iap] %@", msg) }
 
@@ -182,7 +197,7 @@ final class IapCenter {
     /// A transaction that did not come out of the purchase on screen right now: left over from an earlier run, approved later, bought elsewhere.
     private func backfill(_ result: VerificationResult<StoreKit.Transaction>, from: String) async {
         let txn = result.unsafePayloadValue
-        guard txn.productID.hasPrefix(IapBridge.productPrefix) else {
+        guard IapBridge.isOurs(txn.productID) else {
             log("backfill(\(from)): txn \(txn.id) product \(txn.productID) is not ours, left alone")
             return
         }
@@ -199,7 +214,7 @@ final class IapCenter {
         log("backfill(\(from)): txn \(txn.id) product \(txn.productID)")
         switch await deliver(txn, jws: result.jwsRepresentation) {
         case .answered(let r):
-            if r.state == "credited" { announceCredited(beans: r.beans, balance: r.balance, alsoTell: nil) }
+            if r.state == "credited" { announceCredited(productId: txn.productID, beans: r.beans, balance: r.balance, alsoTell: nil) }
         case .notDelivered:
             scheduleRetry()
         }
@@ -304,7 +319,7 @@ final class IapCenter {
                 if let b = o.balance { event["balance"] = b }
                 if o.state == "credited" {
                     // The page that asked gets the buy event; if it is gone, other open pages hear `credited` instead
-                    self.announceCredited(beans: o.beans, balance: o.balance, alsoTell: web == nil ? nil : [])
+                    self.announceCredited(productId: productId, beans: o.beans, balance: o.balance, alsoTell: web == nil ? nil : [])
                 }
                 if let web { self.emit(event, to: web) }
                 self.buyTask = nil
@@ -347,8 +362,8 @@ final class IapCenter {
             return .failed("没有买成：\((error as? ApiError)?.msg ?? error.localizedDescription)")
         }
         guard config.on == true else { return BuyOutcome(state: "off") }
-        guard (config.products ?? []).contains(where: { $0.id == productId }) else {
-            // Not on the server's list = the server would never credit it. Do not let the user pay for it.
+        guard ((config.products ?? []) + (config.thanksProducts ?? [])).contains(where: { $0.id == productId }) else {
+            // Not on the server's lists (beans, or thank-you while that feature is on) = the server would never book it. Do not let the user pay for it.
             return .failed("这一档现在不能买")
         }
         guard let accountToken = UUID(uuidString: config.accountToken ?? "") else {
@@ -387,12 +402,12 @@ final class IapCenter {
                 case "dup": return BuyOutcome(state: "dup", message: r.message, beans: r.beans, balance: r.balance)
                 case "rejected": return BuyOutcome(state: "rejected", message: r.message)
                 case "off": return BuyOutcome(state: "off", message: r.message)
-                default: return .failed(r.message ?? Self.paidButNotDelivered)
+                default: return .failed(r.message ?? Self.paidButNotDelivered(productId))
                 }
             case .notDelivered:
                 // 5. Paid but not handed over: never finish(), leave it to the backfill, no immediate retry.
                 scheduleRetry()
-                return .failed(Self.paidButNotDelivered)
+                return .failed(Self.paidButNotDelivered(productId))
             }
         case .userCancelled:
             return BuyOutcome(state: "cancelled")
@@ -415,11 +430,11 @@ final class IapCenter {
         web.evaluateJavaScript("window.__hnIapEvent && window.__hnIapEvent(\(json));void 0", completionHandler: nil)
     }
 
-    /// Beans arrived. Native balance displays refresh; open pages get `{ kind: 'credited' }` unless `alsoTell` is empty
-    /// (the page that asked is told through its own buy event).
-    private func announceCredited(beans: String?, balance: String?, alsoTell: [WKWebView]?) {
-        NotificationCenter.default.post(name: .hnBeansCredited, object: nil)
-        var event: [String: Any] = ["kind": "credited"]
+    /// A purchase was booked by the server. For beans the native balance displays refresh (a thank-you changes no balance);
+    /// open pages get `{ kind: 'credited', productId }` unless `alsoTell` is empty (the page that asked is told through its own buy event).
+    private func announceCredited(productId: String, beans: String?, balance: String?, alsoTell: [WKWebView]?) {
+        if !IapBridge.isThanks(productId) { NotificationCenter.default.post(name: .hnBeansCredited, object: nil) }
+        var event: [String: Any] = ["kind": "credited", "productId": productId]
         if let beans { event["beans"] = beans }
         if let balance { event["balance"] = balance }
         for web in alsoTell ?? pages.allObjects { emit(event, to: web) }
@@ -428,10 +443,13 @@ final class IapCenter {
     // MARK: - Debug
 
     #if DEBUG
-    /// Debug builds only: at start, log what App Store Connect has for the six tiers of the contract (section 1), whatever the server switch says.
+    /// Debug builds only: at start, log what App Store Connect has for the six bean tiers (contract section 1) and the five
+    /// thank-you tiers (section 11), whatever the server switches say.
     /// Tells apart "products not set up / agreement not signed" from "server switch off" while testing.
     private func debugProbeProducts() {
         let ids = [1, 5, 10, 30, 50, 100].map { IapBridge.productPrefix + "\($0)" }
+            // 8 = the owner's temporary test tier (2026-12-14); take it out here when it is removed on the server
+            + [8, 520, 1048, 1599, 1999, 7499].map { IapBridge.thanksPrefix + "\($0)" }
         Task {
             do {
                 let found = try await Product.products(for: ids)

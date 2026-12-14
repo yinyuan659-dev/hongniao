@@ -577,6 +577,8 @@ struct ChatRoomView: View {
     @State private var needProfile = false
     /// 后台要求先做实人认证、没做就发消息被拒
     @State private var needKyc = false
+    /// What one verification costs (server setting), fetched when the alert is about to show; nil = not known
+    @State private var kycFee: String?
     @State private var pushRoute: Route?
     private let recorderBox = VoiceRecorder()
     @FocusState private var inputFocused: Bool
@@ -983,7 +985,7 @@ struct ChatRoomView: View {
             Button("去认证") { pushRoute = .web("/kyc?next=/me") }
             Button("以后再说", role: .cancel) {}
         } message: {
-            Text("发动态、评论、视频见面都要先做实人认证。\n身份证 + 刷脸，扣 1 牵豆。")
+            Text("发动态、评论、视频见面都要先做实人认证。\n身份证 + 刷脸，\(kycFeeLine(kycFee))。")
         }
         .routePush($pushRoute)
         .sheet(isPresented: $showAttach) {
@@ -1060,6 +1062,7 @@ struct ChatRoomView: View {
             } else if code == "need_kyc" {
                 // 后台要求先做实人认证：弹框带去认证页（网页）
                 needKyc = true
+                Task { if let k: KycStatusBrief = try? await Api.request("/kyc/status") { kycFee = k.feeBeans } }
             } else {
                 toastMsg = frame["msg"] as? String ?? t("chat.sendFailed")
                 // 对方已结束聊天：重新取一次关系，输入区换成说明

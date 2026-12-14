@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { AiWalletView, Ic, Nav, PayOptions, useBack, useToast } from '../hn';
+import { AiWalletView, Ic, Nav, PayOptions, useBack, useKycFee, useToast } from '../hn';
 import { copyText, openInBrowser, payEnv, payTopup } from '../pay';
 import { useIap } from '../iap';
 
@@ -254,6 +254,8 @@ export function AiTopupPage() {
   const nav = useNavigate();
   const back = useBack();
   const [w, , reload] = useWallet();
+  /** What one real-person verification costs now (an admin setting); null until known */
+  const kycFee = useKycFee();
   const [amount, setAmount] = useState(1);
   const [busy, setBusy] = useState(false);
   /** 要拿到手机浏览器里打开的充值链接（安卓老版本 App 跳不了浏览器时，弹出来让用户复制） */
@@ -388,7 +390,7 @@ export function AiTopupPage() {
           <div className="hn-glass" style={{ overflow: 'hidden' }}>
             <div className="hn-lg"><span className="hn-sq"><Ic n="video" s={17} /></span><div className="hn-grow" style={{ fontSize: 14 }}>视频见面<span className="hn-t3" style={{ marginLeft: 6 }}>男方付</span></div><span className="hn-t2 hn-num">{videoPerMin > 0 ? `${w?.videoPerMin} / 分钟` : '不收'}</span></div>
             <div className="hn-lg top"><span className="hn-sq"><Ic n="spark" s={17} /></span><div className="hn-grow" style={{ fontSize: 14 }}>AI 深聊、推荐理由</div><span className="hn-t2">按实际用量</span></div>
-            <div className="hn-lg top"><span className="hn-sq"><Ic n="shield" s={17} /></span><div className="hn-grow" style={{ fontSize: 14 }}>真人认证</div><span className="hn-t2 hn-num">1 / 次</span></div>
+            <div className="hn-lg top"><span className="hn-sq"><Ic n="shield" s={17} /></span><div className="hn-grow" style={{ fontSize: 14 }}>真人认证</div><span className="hn-t2 hn-num">{kycFee ? `${kycFee} / 次` : '见认证页'}</span></div>
           </div>
         </div>
 

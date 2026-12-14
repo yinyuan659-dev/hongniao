@@ -4,7 +4,8 @@ import { createHmac } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
 import { IapCore, IapNewOrder, IapSettings, IapStore } from './iap.core';
-import { IAP_BUNDLE_ID, IAP_CHANNEL, IAP_PRODUCTS, microToBeans } from './iap.rules';
+import { IAP_BUNDLE_ID, IAP_CHANNEL, IAP_PRODUCTS, IAP_THANKS_PRODUCTS, microToBeans } from './iap.rules';
+import { MarryService } from '../marry/marry.service';
 
 /** sys_setting 里的三个键（和充值开关 pay_topup_on 是同一张表，没有加表） */
 const K_ON = 'pay_iap_on';
@@ -28,7 +29,7 @@ export class PrismaIapStore implements IapStore {
     try {
       return await this.prisma.payOrder.create({
         data: {
-          orderNo: d.orderNo, userId: d.userId, biz: 'topup', payee: 'platform', confirmMode: 'auto', channel: IAP_CHANNEL,
+          orderNo: d.orderNo, userId: d.userId, biz: d.biz ?? 'topup', bizId: d.bizId ?? 0n, payee: 'platform', confirmMode: 'auto', channel: IAP_CHANNEL,
           amount: d.amount, creditMicro: d.creditMicro, status: 'paid', tradeNo: d.tradeNo, paidAt: d.paidAt,
           confirmedBy: 'apple', confirmedAt: new Date(),
           // 这一列不能空着：苹果的单没有「到期没付就关」这回事，写成付款时间
@@ -71,6 +72,7 @@ export class IapService {
     private readonly prisma: PrismaService,
     private readonly wallet: AiWalletService,
     config: ConfigService,
+    private readonly marry: MarryService,
   ) {
     const hex = (config.get<string>('MASTER_KEY') || '').trim();
     if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error('MASTER_KEY 必须是 64 位 hex（32 字节）');
@@ -96,6 +98,13 @@ export class IapService {
         (await this.prisma.user.findMany({ where: { mergedInto: userId }, select: { id: true }, orderBy: { id: 'desc' }, take: 50 })).map((u) => u.id),
       settings: () => this.settings(),
       secret,
+      // Thank-you payments bought in the iPhone App (src/marry/): the order is made here, the reward there
+      thanks: {
+        on: async () => (await this.marry.settings()).on,
+        marriageOf: (userId) => this.marry.core.marriageIdOf(userId),
+        paid: (order, sandbox) => this.marry.core.onThanksPaid({ id: order.id, userId: order.userId, amount: order.amount, channel: order.channel, sandbox }),
+        refunded: (order) => this.marry.core.onThanksRefunded(order.id),
+      },
     });
   }
 
@@ -129,6 +138,8 @@ export class IapService {
       maxSandboxUsers: MAX_SANDBOX_USERS,
       bundleId: IAP_BUNDLE_ID,
       products: IAP_PRODUCTS.map((p) => ({ id: p.id, yuan: p.yuan, beans: microToBeans(p.micro) })),
+      /** The thank-you products that have to exist in App Store Connect as well (consumables, same prices) */
+      thanksProducts: IAP_THANKS_PRODUCTS.map((p) => ({ id: p.id, yuan: p.yuan })),
     };
   }
 

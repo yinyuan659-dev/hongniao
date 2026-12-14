@@ -179,7 +179,7 @@ export function TripState({ state }: { state: string }) {
 }
 
 /** 确认框（屏幕中间）：标题、一句说明、取消 / 确定 */
-export function Confirm({ title, body, ok, onOk, onClose }: { title: string; body: string; ok: string; onOk: () => void; onClose: () => void }) {
+export function Confirm({ title, body, ok, onOk, onClose }: { title: string; body: ReactNode; ok: string; onOk: () => void; onClose: () => void }) {
   return (
     <div className="hn-dim center" onClick={onClose}>
       <div className="hn-dialog" style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>

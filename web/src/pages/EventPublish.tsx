@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, reasonOf } from '../api';
 import { inNativeApp, openNativeH5 } from '../bridge';
-import { AiWalletView, Ic, Nav, Orb, useBack, useToast } from '../hn';
+import { AiWalletView, Ic, KycFeeLine, Nav, Orb, useBack, useToast } from '../hn';
 import { useApp } from '../store';
 import { Confirm } from '../trip';
 import { EVENT_KINDS, EventDetail, PlacePick, draftTime, feeLine, fromLocalInput, kindName, reportBrowserLocation, toLocalInput, whenFull } from '../event';
@@ -282,7 +282,7 @@ export function EventPublishPage() {
   const used = wallet ? Math.max(0, wallet.start - wallet.now) / 1_000_000 : 0;
   const kyc = needKyc && (
     <Confirm
-      title="先完成真人认证" body="发起活动要先做真人认证（身份证 + 刷脸），认证一次 1 牵豆。认证完回来再点一次发布。" ok="去认证"
+      title="先完成真人认证" body={<>发起活动要先做真人认证（身份证 + 刷脸），<KycFeeLine />。认证完回来再点一次发布。</>} ok="去认证"
       onOk={() => { if (!openNativeH5('/kyc?next=/me')) nav(`/kyc?next=${encodeURIComponent('/event/new')}`); }} onClose={() => setNeedKyc(false)}
     />
   );

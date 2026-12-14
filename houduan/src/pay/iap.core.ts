@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { PayOrder } from '@prisma/client';
 import { fenToYuan } from './pay.rules';
 import {
-  checkIapTransaction, IAP_BUNDLE_ID, IAP_PRODUCTS, iapAccountToken, iapCreditKey, IapEnv, iapOrderNo, IapRejectCode, microToBeans, verifyAppleJws,
+  checkIapTransaction, IAP_BUNDLE_ID, IAP_PRODUCTS, IAP_THANKS_PRODUCTS, iapAccountToken, iapCreditKey, IapEnv, iapOrderNo, IapRejectCode, microToBeans, verifyAppleJws,
 } from './iap.rules';
 
 /**
@@ -23,7 +23,13 @@ import {
  * 先加牵豆、再建订单。中间断了也没事：App 没收到「入账了」就不会告诉苹果「交付完了」，下次打开 App 苹果会把这笔交易再给一遍，
  * 再交上来时牵豆那一步认得「加过了」、订单那一步补上。
  *
- * 没有退款（用户 2026-12-09 定的）：不接苹果的退款通知，不扣回牵豆。
+ * 没有退款（用户 2026-12-09 定的）：充牵豆的单不接苹果的退款通知，不扣回牵豆。
+ *
+ * Thank-you payments ("谢媒", 2026-12-14, src/marry/): in the iPhone App a thank-you is one of the products IAP_THANKS_PRODUCTS.
+ * Such a purchase credits no beans: it becomes a pay_order with biz = thanks (same order number rule, so one transaction is one
+ * order), and deps.thanks.paid() writes the referrer's reward (once per order; void for sandbox purchases).
+ * For these — and only for these — Apple's refund notifications ARE processed (serverNotify below): a refunded thank-you must not
+ * leave a reward to be paid out. Refunds of bean top-ups are still ignored.
  *
  * Merged accounts (2026-12-12): a purchase carries the token of the account it was bought under. If that account was later
  * merged into another one (kyc/recover.service.ts mergeConfirm: the new account is voided, its beans move to the old account)
@@ -61,6 +67,9 @@ export interface IapFinishResult {
 /** 建一张已付的苹果订单要的东西 */
 export interface IapNewOrder {
   orderNo: string; userId: bigint; amount: number; creditMicro: bigint; tradeNo: string; paidAt: Date; title: string; ip: string; ua: string;
+  /** topup when not given; thanks = a thank-you payment (then bizId is the marriage id, 0 when there is none) */
+  biz?: string;
+  bizId?: bigint;
 }
 
 /** 数据库那一层（真的：iap.service.ts；本机测试：放在内存里的假的） */
@@ -94,6 +103,19 @@ export interface IapDeps {
   settings: () => Promise<IapSettings>;
   /** 算「这个账号的编号」用的密钥（从服务器的主密钥派生，不能换：换了以后没交付完的老购买就对不上账号了） */
   secret: string;
+  /**
+   * Thank-you payments bought in the iPhone App (src/marry/). Not given = such purchases are not accepted (finish = false, they stay with Apple).
+   *   on: is the feature switched on (decides whether the App is told about the thank-you products);
+   *   marriageOf: the id of the buyer's confirmed marriage, 0 when there is none (recorded on the order);
+   *   paid: the order exists — write the referrer's reward (once per order; sandbox = test purchase, the reward is void);
+   *   refunded: Apple refunded it — take the reward back if it has not been paid out.
+   */
+  thanks?: {
+    on(): Promise<boolean>;
+    marriageOf(userId: bigint): Promise<bigint>;
+    paid(order: PayOrder, sandbox: boolean): Promise<unknown>;
+    refunded(order: PayOrder): Promise<string>;
+  };
   /** 认哪几张根证书。不给就是苹果的那一张；只有本机测试才给别的 */
   roots?: string[];
   now?: () => Date;
@@ -125,6 +147,8 @@ export class IapCore {
       /** 购买时带给苹果的 appAccountToken（UUID）。每个账号固定一个 */
       accountToken: iapAccountToken(userId, this.d.secret),
       products: IAP_PRODUCTS.map((p) => ({ id: p.id, yuan: p.yuan, beans: microToBeans(p.micro) })),
+      /** Thank-you products ("谢媒"): empty unless that feature is switched on. Apps older than bridge version 2 ignore this. */
+      thanksProducts: this.d.thanks && (await this.d.thanks.on()) ? IAP_THANKS_PRODUCTS.map((p) => ({ id: p.id, yuan: p.yuan })) : [],
       /** 这个账号在沙盒里买的东西给不给入账（给测试的人自己看的） */
       sandbox: IapCore.allowSandbox(s, userId),
     };
@@ -200,6 +224,27 @@ export class IapCore {
         orderNo, userId: owner, amount: fen, creditMicro: BigInt(micro), tradeNo: c.transactionId, paidAt: c.purchasedAt ?? this.now(),
         title: `一线牵 充值 ${microToBeans(micro)} 牵豆`, ip, ua: meta.ua.slice(0, 300),
       });
+      // A thank-you payment: no beans. The order is the record that it was paid; the referrer's reward hangs on the order.
+      if (c.product.kind === 'thanks') {
+        const thanks = this.d.thanks;
+        if (!thanks) {
+          await keep({ orderNo, environment: c.env, body, verified: true, result: 'rejected', note: '谢媒没有接上' });
+          return { ...done, reason: 'iap_rejected', message: '现在还不能谢媒，这笔购买不会丢，稍后重新打开 App 会自动处理' };
+        }
+        let created = false;
+        if (!order) {
+          const made = await this.d.store.createPaid({ ...newOrder(userId), biz: 'thanks', bizId: await thanks.marriageOf(userId), title: '一线牵 谢媒' });
+          created = !!made;
+          order = made ?? (await this.d.store.orderByNo(orderNo));
+        }
+        if (!order) throw new Error(`谢媒订单 ${orderNo} 没建上`);
+        // Every time, not only when the order is new: if this failed last time the order exists but the reward does not
+        await thanks.paid(order, c.env === 'Sandbox');
+        await keep({ orderNo, environment: c.env, body, verified: true, result: created ? 'credited' : 'dup', note: [via, '谢媒'].filter(Boolean).join('，') });
+        return created
+          ? { ...done, state: 'credited', finish: true, message: `谢媒 ¥${fenToYuan(fen)} 已收到，谢谢你。祝你们幸福` }
+          : { ...done, state: 'dup', finish: true, message: '这笔谢媒已经收到过了' };
+      }
       // The merged-in account already got this purchase before the merge (order under its name, or beans added and the order
       // lost half-way). Its beans were moved here when merging, so adding them again would pay twice.
       if (boughtAs !== null && (order?.userId === boughtAs || (await this.d.wallet.has(boughtAs, creditKey)))) {
@@ -218,6 +263,62 @@ export class IapCore {
       await keep({ orderNo, environment: c.env, body, verified: true, result: 'error', note: msg });
       this.logger.error(`内购入账出错（用户 ${who}，交易 ${c.transactionId}）：${msg.slice(0, 300)}`);
       throw e;
+    }
+  }
+
+  /**
+   * An App Store Server Notification (version 2): Apple calls POST /api/pay/iap/notify with { signedPayload }.
+   * Only one thing is acted on: REFUND of a thank-you payment → the referrer's reward is taken back (deps.thanks.refunded).
+   * Everything else is recorded and ignored — including refunds of bean top-ups (topped-up beans are never taken back).
+   * ok = false makes the controller answer with an error status, so Apple sends the notification again later.
+   */
+  async serverNotify(signedPayload: unknown, ip: string): Promise<{ ok: boolean; note: string }> {
+    const keep = (d: { orderNo?: string; environment?: string; body: unknown; verified: boolean; result: string; note: string }) =>
+      this.d.store.saveNotify({
+        orderNo: d.orderNo ?? '', environment: (d.environment ?? '').slice(0, 32), body: JSON.stringify(d.body).slice(0, 60_000), ip: ip.slice(0, 64),
+        verified: d.verified, result: d.result, note: d.note.slice(0, 200),
+      }).catch((e) => this.logger.warn(`苹果通知留底没存上：${String((e as Error)?.message ?? e).slice(0, 200)}`));
+    const opts = { roots: this.d.roots, now: this.now(), maxLen: 100_000 };
+    const outer = verifyAppleJws(signedPayload, opts);
+    if (!outer.ok) {
+      await keep({ body: { notify: typeof signedPayload === 'string' ? signedPayload.slice(0, 20_000) : null }, verified: false, result: 'rejected', note: `苹果通知验不过：${outer.why}` });
+      return { ok: false, note: outer.why };
+    }
+    const type = typeof outer.payload.notificationType === 'string' ? outer.payload.notificationType.slice(0, 40) : '';
+    const data = (outer.payload.data ?? {}) as Record<string, unknown>;
+    const inner = verifyAppleJws(data.signedTransactionInfo, opts);
+    if (!inner.ok) {
+      // Notifications without a transaction (TEST…) or with one we cannot verify: nothing to act on
+      await keep({ body: { notify: type }, verified: true, result: 'ignored', note: `苹果通知 ${type}：里面没有能验过的交易（${inner.why}）` });
+      return { ok: true, note: 'no transaction' };
+    }
+    const p = inner.payload;
+    const str = (k: string) => (typeof p[k] === 'string' ? (p[k] as string).slice(0, 80) : '');
+    const env = str('environment');
+    const txn = str('transactionId');
+    const body = { notify: type, payload: p };
+    const ignore = async (why: string, orderNo = '') => {
+      await keep({ orderNo, environment: env, body, verified: true, result: 'ignored', note: `苹果通知 ${type}：${why}` });
+      return { ok: true, note: why };
+    };
+    if (str('bundleId') !== IAP_BUNDLE_ID) return ignore('不是这个 App 的');
+    if (type !== 'REFUND') return ignore('这种通知不用处理');
+    if ((env !== 'Production' && env !== 'Sandbox') || !/^\d{1,30}$/.test(txn)) return ignore('环境或交易号不对');
+    const orderNo = iapOrderNo(env, txn);
+    const order = await this.d.store.orderByNo(orderNo);
+    if (!order) return ignore('没有这笔订单（这笔购买没有交上来过）', orderNo);
+    if (order.biz !== 'thanks') return ignore('充牵豆的退款不处理（充了不退，不扣回牵豆）', orderNo);
+    if (!this.d.thanks) return ignore('谢媒没有接上', orderNo);
+    try {
+      const r = await this.d.thanks.refunded(order);
+      const said: Record<string, string> = { void: '奖励已作废', late: '奖励已经发出去了，收不回来，要人工处理', dup: '早就处理过了', none: '这笔谢媒没有奖励' };
+      await keep({ orderNo, environment: env, body: { userId: order.userId.toString(), ...body }, verified: true, result: 'refund', note: `苹果退款了这笔谢媒：${said[r] ?? r}` });
+      if (r === 'late') this.logger.error(`谢媒订单 ${orderNo} 被苹果退款，但奖励已经发出去了`);
+      return { ok: true, note: r };
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      await keep({ orderNo, environment: env, body, verified: true, result: 'error', note: msg });
+      return { ok: false, note: msg };
     }
   }
 }

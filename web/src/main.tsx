@@ -36,6 +36,53 @@ document.addEventListener('click', (e) => {
   active.blur();
 });
 
+// Keep the box being typed in above the on-screen keyboard (2026-12-14: in the iPhone App the name / ID-number boxes of the
+// verification page stayed where they were, under the keyboard).
+// On iOS the keyboard does not make the page shorter: it only shrinks the *visual* viewport and lays itself over the bottom of the
+// page. Our pages (.hn-page) are exactly one screen high with an inner scroller, so nothing could move. Here the covered height is
+// published as --hn-kb (hn.css takes it off the page height, which also brings the bottom button bar above the keyboard), and the
+// focused box is scrolled into the middle of what is left. Where the host shrinks the page itself (--hn-kb stays 0) only the
+// scrolling part does anything.
+// Only inside the iPhone App for now: that is where it was reported and where it can be checked on a real phone. Browsers and
+// the Android App are left exactly as they were.
+(() => {
+  const vv = window.visualViewport;
+  if (!vv || !(window as any).webkit?.messageHandlers?.peiwan) return;
+  let timer = 0;
+  let last = -1;
+  const typing = (): HTMLElement | null => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null;
+  };
+  const reveal = () => {
+    const el = typing();
+    if (!el) return;
+    // The system may have pushed the whole page up on its own; with the page already fitted that only hides its top
+    if (vv.offsetTop > 0) window.scrollTo(0, 0);
+    const r = el.getBoundingClientRect();
+    if (r.bottom > vv.height - 16 || r.top < 60) el.scrollIntoView({ block: 'center' });
+  };
+  const later = (ms: number) => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(reveal, ms);
+  };
+  const fit = () => {
+    const covered = Math.round(window.innerHeight - vv.height);
+    // Small differences are browser bars coming and going, not a keyboard
+    const kb = covered > 120 && typing() ? covered : 0;
+    if (kb !== last) {
+      last = kb;
+      document.documentElement.style.setProperty('--hn-kb', `${kb}px`);
+      console.log(`[kb] keyboard covers ${kb}px (page ${window.innerHeight}, visible ${Math.round(vv.height)})`);
+    }
+    later(60);
+  };
+  vv.addEventListener('resize', fit);
+  // Moving from one box to the next with the keyboard already up, or the keyboard still sliding in
+  document.addEventListener('focusin', () => { fit(); later(350); });
+  document.addEventListener('focusout', () => window.setTimeout(fit, 100));
+})();
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

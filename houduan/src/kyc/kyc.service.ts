@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { AiWalletService } from '../ai/ai-wallet.service';
-import { getKycRequired, KYC_FEE_MICRO } from '../common/kyc-gate';
+import { getKycFeeMicro, getKycRequired, kycFeeBeans } from '../common/kyc-gate';
 import { yuan2 } from '../ai/ai-price';
 import { validIdCard } from '../user/user.service';
 import { createKycProvider, KycProvider, newBizId } from './kyc-provider';
@@ -28,18 +28,22 @@ export class KycService {
 
   /** 当前状态：有没有认证过、后台要不要求、费用、余额 */
   async status(userId: bigint) {
-    const [user, required, w] = await Promise.all([
+    const [user, required, w, fee] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { realStatus: true } }),
       getKycRequired(this.prisma),
       this.wallet.get(userId),
+      getKycFeeMicro(this.prisma),
     ]);
     if (!user) throw new NotFoundException('用户不存在');
     return {
       realname: user.realStatus === 1,
       /** 后台开关：聊天 / 发动态 / 评论要不要先实人认证 */
       required,
-      feeMicro: KYC_FEE_MICRO,
-      feeYuan: (KYC_FEE_MICRO / 1_000_000).toFixed(2),
+      /** What one verification costs right now (admin setting, see common/kyc-gate.ts) */
+      feeMicro: fee,
+      feeYuan: (fee / 1_000_000).toFixed(2),
+      /** The same without trailing zeros ("2", "1.5"): for sentences like "认证一次 2 牵豆" */
+      feeBeans: kycFeeBeans(fee),
       balanceMicro: Number(w.balance),
       balanceYuan: yuan2(w.balance),
       provider: this.provider.name,
@@ -75,11 +79,11 @@ export class KycService {
     }
 
     if (mergeInto) {
-      // 并号的 1 元从老账号扣（不够平台出），不看新号的余额；同一张身份证一天刷脸的次数有上限
+      // 并号的费用从老账号扣（不够平台出），不看新号的余额；同一张身份证一天刷脸的次数有上限
       await faceCap(this.redis, idHash);
     } else {
       const w = await this.wallet.get(userId);
-      if (w.balance < BigInt(KYC_FEE_MICRO)) {
+      if (w.balance < BigInt(await getKycFeeMicro(this.prisma))) {
         throw new BadRequestException({ message: '牵豆不足，无法完成实人认证', reason: 'no_balance' });
       }
     }
@@ -137,8 +141,9 @@ export class KycService {
     }
 
     // 通过：先占住证号（一证一号，原子），再扣费。余额不够先报错，充值后可重新 finish。
+    const fee = await getKycFeeMicro(this.prisma);
     const w = await this.wallet.get(userId);
-    if (w.balance < BigInt(KYC_FEE_MICRO)) {
+    if (w.balance < BigInt(fee)) {
       throw new BadRequestException({ message: '牵豆不足，无法完成实人认证', reason: 'no_balance' });
     }
     try {
@@ -150,8 +155,11 @@ export class KycService {
       }
       throw e;
     }
-    const charged = await this.wallet.charge(userId, KYC_FEE_MICRO, 'kyc', `kyc:${certifyId}`, '实人认证');
-    await this.prisma.kycRecord.update({ where: { certifyId }, data: { status: 'passed', costMicro: BigInt(KYC_FEE_MICRO) } });
+    // A fee of 0 (set free in the back office) takes nothing; the wallet refuses a charge of 0
+    const charged = fee > 0
+      ? await this.wallet.charge(userId, fee, 'kyc', `kyc:${certifyId}`, '实人认证')
+      : { balanceMicro: Number(w.balance), balance: yuan2(w.balance) };
+    await this.prisma.kycRecord.update({ where: { certifyId }, data: { status: 'passed', costMicro: BigInt(fee) } });
 
     return { passed: true, realname: true, balanceMicro: charged.balanceMicro, balanceYuan: charged.balance };
   }

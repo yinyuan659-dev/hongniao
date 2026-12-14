@@ -1215,22 +1215,48 @@ model ReferralReward {
   feeFen      Int       @map("fee_fen")
   rate        Int
   rewardFen   Int       @map("reward_fen")
-  /// todo to be paid | sent marked as paid by an administrator | done received | dispute the referrer says nothing arrived | hold not to be paid for now
+  /// todo earned (frozen until available_at, then withdrawable) | taken part of a withdrawal | hold not to be paid for now
+  /// | void never to be paid (refunded by Apple, or a sandbox purchase)
   status      String    @default("todo") @db.VarChar(10)
-  sentAt      DateTime? @map("sent_at")
-  /// The administrator's note when marking it paid (transfer reference…)
-  sentNote    String    @default("") @map("sent_note") @db.VarChar(200)
-  doneAt      DateTime? @map("done_at")
-  /// user the referrer clicked | auto 7 days passed | admin settled by the platform
-  doneBy      String    @default("") @map("done_by") @db.VarChar(8)
-  disputeNote String    @default("") @map("dispute_note") @db.VarChar(200)
+  /// End of the freeze: from then on the referrer can withdraw it (null = right away)
+  availableAt DateTime? @map("available_at")
+  /// The withdrawal that took it (reward_withdraw.id)
+  withdrawId  BigInt?   @map("withdraw_id")
+  /// Why it is on hold / void
   holdReason  String    @default("") @map("hold_reason") @db.VarChar(100)
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   @@index([referrerId, id])
   @@index([status, id])
+  @@index([withdrawId])
   @@map("referral_reward")
+}
+
+/// A referrer's withdrawal of referral rewards (2026-12-14): everything withdrawable at that moment, paid by hand by an administrator
+/// to the referrer's own payee QR code. The rewards it covers point at it (referral_reward.withdraw_id).
+model RewardWithdraw {
+  id           BigInt    @id @default(autoincrement())
+  userId       BigInt    @map("user_id")
+  /// Sum of the rewards it covers (fen) and how many there are
+  amountFen    Int       @map("amount_fen")
+  count        Int       @default(0)
+  /// pending asked | sent marked as paid by an administrator | done received | dispute the referrer says nothing arrived | rejected turned down
+  status       String    @default("pending") @db.VarChar(10)
+  sentAt       DateTime? @map("sent_at")
+  /// The administrator's note when marking it paid (transfer reference…)
+  sentNote     String    @default("") @map("sent_note") @db.VarChar(200)
+  doneAt       DateTime? @map("done_at")
+  /// user the referrer clicked | auto 7 days passed | admin settled by the platform
+  doneBy       String    @default("") @map("done_by") @db.VarChar(8)
+  disputeNote  String    @default("") @map("dispute_note") @db.VarChar(200)
+  rejectReason String    @default("") @map("reject_reason") @db.VarChar(100)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId, id])
+  @@index([status, id])
+  @@map("reward_withdraw")
 }
 
 /// 退款单：只能由管理员在平台后台发起。充值的退款：退多少钱、扣回多少牵豆，牵豆不够扣就不让退。

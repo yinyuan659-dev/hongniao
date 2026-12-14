@@ -4,7 +4,7 @@ import { AiModule } from '../ai/ai.module';
 import { ImModule } from '../im/im.module';
 import { UploadModule } from '../upload/upload.module';
 import { AdminGuard } from '../admin/admin.guard';
-import { IapAdminController, IapController } from './iap.controller';
+import { IapAdminController, IapController, IapNotifyController } from './iap.controller';
 import { IapService } from './iap.service';
 import { PayAdminController, PayController } from './pay.controller';
 import { PayService } from './pay.service';
@@ -26,7 +26,7 @@ import { MarryService } from '../marry/marry.service';
  */
 @Module({
   imports: [AuthModule, AiModule, ImModule, UploadModule],
-  controllers: [PayController, PayAdminController, TripPayController, TripPayAdminController, IapController, IapAdminController, MarryController, MarryAdminController],
+  controllers: [PayController, PayAdminController, TripPayController, TripPayAdminController, IapController, IapNotifyController, IapAdminController, MarryController, MarryAdminController],
   providers: [PayService, PayeeService, TripPayService, IapService, MarryService, AdminGuard],
 })
 export class PayModule {}

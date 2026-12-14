@@ -137,9 +137,36 @@ def main():
         'sandboxSameId': good.sign(txn(environment='Sandbox')),
         'refundedSandbox': good.sign(txn(environment='Sandbox', transactionId='2000000899990003', revocationDate=int(NOW.timestamp() * 1000), revocationReason=1)),
     }
+    # Thank-you purchases ("谢媒") made in the iPhone App, and App Store Server Notifications (V2) about them (iap-try.ts, part 7)
+    thanks = txn(productId=BUNDLE + '.thanks.520', transactionId='2000000877770001', price=520000)
+    thanks_sb = txn(productId=BUNDLE + '.thanks.7499', transactionId='2000000877770002', price=7499000, environment='Sandbox')
+    cases['thanks520'] = good.sign(thanks)
+    cases['thanksSandbox'] = good.sign(thanks_sb)
+    cases['thanksOther'] = good.sign(txn(productId=BUNDLE + '.thanks.66', transactionId='2000000877770003'))
+
+    def notice(kind, t, signer=good, sub=None, tamper=False):
+        inner = signer.sign(t)
+        if tamper:
+            h, _b, s = inner.split('.')
+            inner = '%s.%s.%s' % (h, b64u(json.dumps(dict(t, transactionId='2000000812345678')).encode()), s)
+        p = {'notificationType': kind, 'notificationUUID': '00000000-0000-4000-8000-%012d' % len(notices), 'version': '2.0', 'signedDate': int(NOW.timestamp() * 1000),
+             'data': {'bundleId': t.get('bundleId'), 'environment': t.get('environment'), 'signedTransactionInfo': inner}}
+        if sub:
+            p['subtype'] = sub
+        return signer.sign(p)
+
+    notices = {}
+    notices['refundThanks'] = notice('REFUND', dict(thanks, revocationDate=int(NOW.timestamp() * 1000), revocationReason=0))
+    notices['refundBeans'] = notice('REFUND', txn(revocationDate=int(NOW.timestamp() * 1000), revocationReason=0))
+    notices['refundUnknown'] = notice('REFUND', dict(thanks, transactionId='2000000877779999'))
+    notices['otherType'] = notice('CONSUMPTION_REQUEST', thanks)
+    notices['otherBundle'] = notice('REFUND', dict(thanks, bundleId='com.someone.else'))
+    notices['otherRoot'] = notice('REFUND', thanks, signer=other)
+    notices['innerTampered'] = notice('REFUND', thanks, tamper=True)
+
     out = {'_说明': '假的证书链签出来的凭证，只给 iap-try.ts 测试用（deploy/iap_fixture.py 造的）。线上只认苹果的根证书，这里的一张都过不了。',
            'madeAt': NOW.isoformat(), 'root': good.fingerprint(), 'otherRoot': other.fingerprint(), 'token': TOKEN, 'userId': USER_ID, 'secret': SECRET,
-           'bundleId': BUNDLE, 'cases': cases}
+           'bundleId': BUNDLE, 'cases': cases, 'notices': notices}
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('写了 %s：%d 张凭证，%d 字节' % (os.path.relpath(OUT, os.path.dirname(HERE)), len(cases), os.path.getsize(OUT)))
 

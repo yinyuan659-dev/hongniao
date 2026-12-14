@@ -1,5 +1,6 @@
 import { createHash, verify as cryptoVerify, X509Certificate } from 'crypto';
 import { MICRO_PER_FEN, TOPUP_AMOUNTS } from './pay.rules';
+import { THANKS_IAP_TEST_YUAN, THANKS_IAP_YUAN } from '../marry/marry.rules';
 
 /**
  * iPhone 上充牵豆走苹果内购（App Store 的规定：App 里用的虚拟东西只能用内购买）。这里是纯规矩（不碰数据库、不联网），
@@ -50,12 +51,23 @@ export interface IapProduct {
   fen: number;
   /** 到账多少牵豆（微元） */
   micro: number;
+  /** beans = a top-up (credits beans) | thanks = a thank-you payment ("谢媒", src/marry/): no beans, an order of its own */
+  kind: 'beans' | 'thanks';
 }
 /** 六档商品：编号是「包名.beans.多少元」，都是「消耗型」。苹果后台要照这个建 */
 export const IAP_PRODUCTS: IapProduct[] = TOPUP_AMOUNTS.map((yuan) => ({
-  id: `${IAP_BUNDLE_ID}.beans.${yuan}`, yuan, fen: yuan * 100, micro: yuan * IAP_MICRO_PER_YUAN,
+  id: `${IAP_BUNDLE_ID}.beans.${yuan}`, yuan, fen: yuan * 100, micro: yuan * IAP_MICRO_PER_YUAN, kind: 'beans',
 }));
-export const iapProduct = (id: unknown): IapProduct | null => IAP_PRODUCTS.find((p) => p.id === id) ?? null;
+/**
+ * Thank-you payments in the iPhone App (2026-12-14): Apple has no "type an amount", so each amount is a consumable product,
+ * "bundle id.thanks.<yuan>": 520 / 1048 / 1599 / 1999 / 7499 (the CNY price points Apple offers; the products exist in App Store
+ * Connect with exactly these ids and prices). What the server books for a purchase is the amount in the product id.
+ */
+// The temporary test amount(s) come first: the list is shown smallest first
+export const IAP_THANKS_PRODUCTS: IapProduct[] = [...THANKS_IAP_TEST_YUAN, ...THANKS_IAP_YUAN].map((yuan) => ({
+  id: `${IAP_BUNDLE_ID}.thanks.${yuan}`, yuan, fen: yuan * 100, micro: 0, kind: 'thanks',
+}));
+export const iapProduct = (id: unknown): IapProduct | null => [...IAP_PRODUCTS, ...IAP_THANKS_PRODUCTS].find((p) => p.id === id) ?? null;
 /** 「1」「5」「100」这样写到账多少牵豆（不是整数时最多两位小数） */
 export const microToBeans = (micro: number): string => String(Number((micro / (MICRO_PER_FEN * 100)).toFixed(2)));
 
@@ -81,9 +93,9 @@ export type JwsResult = { ok: true; payload: Record<string, unknown> } | { ok: f
  * 核对一张苹果签名的 JWS（交易凭证就是这种）。只有签名确实出自苹果才返回里面的内容。
  * roots：认哪几张根证书（SHA-256 指纹）。线上只有 APPLE_ROOT_G3_SHA256；测试时换成假证书链的根。
  */
-export function verifyAppleJws(jws: unknown, opts: { roots?: string[]; now?: Date } = {}): JwsResult {
+export function verifyAppleJws(jws: unknown, opts: { roots?: string[]; now?: Date; /** longest accepted input; a server notification wraps a whole transaction and is longer */ maxLen?: number } = {}): JwsResult {
   const no = (why: string): JwsResult => ({ ok: false, why });
-  if (typeof jws !== 'string' || jws.length > 20_000) return no('凭证不对');
+  if (typeof jws !== 'string' || jws.length > (opts.maxLen ?? 20_000)) return no('凭证不对');
   const parts = jws.split('.');
   if (parts.length !== 3 || parts.some((p) => !/^[A-Za-z0-9_-]+$/.test(p))) return no('凭证不对');
   let header: { alg?: unknown; x5c?: unknown };

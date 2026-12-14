@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, reasonOf } from '../api';
 import { hnNative, inNativeApp, openMap, openNativeH5 } from '../bridge';
 import { CityPickerSheet } from '../components/CityPicker';
-import { Ic, Nav, useBack, useToast } from '../hn';
+import { Ic, KycFeeLine, Nav, useBack, useToast } from '../hn';
 import { useApp } from '../store';
 import { Chevron, Confirm } from '../trip';
 import { wsManager } from '../ws';
@@ -399,7 +399,7 @@ export function EventDetailPage() {
       )}
       {needKyc && (
         <Confirm
-          title="先完成真人认证" body="参加活动要先做真人认证（身份证 + 刷脸），认证一次 1 牵豆。认证完回到这个活动。" ok="去认证"
+          title="先完成真人认证" body={<>参加活动要先做真人认证（身份证 + 刷脸），<KycFeeLine />。认证完回到这个活动。</>} ok="去认证"
           // 在 App 的大厅里：让 App 另开一页去认证（大厅的网页容器用不了摄像头），认证完那一页自己关掉，回到这里再点一次参与
           onOk={() => { if (!openNativeH5('/kyc?next=/me')) nav(`/kyc?next=${encodeURIComponent(`/event/${d.id}`)}`); }} onClose={() => setNeedKyc(false)}
         />

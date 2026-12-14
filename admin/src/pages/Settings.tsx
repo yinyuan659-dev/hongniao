@@ -18,6 +18,8 @@ interface PayCfg { topupOn: boolean; alipayReady: boolean; alipayWhy: string; ap
 interface IapCfg {
   on: boolean; sandboxAll: boolean; sandboxUsers: { id: string; shortId: string; nickname: string }[]; maxSandboxUsers: number;
   bundleId: string; products: { id: string; yuan: number; beans: string }[];
+  /** The thank-you products ("谢媒") that go through the same switch; missing on a server older than 2026-12-14 */
+  thanksProducts?: { id: string; yuan: number }[];
 }
 /** 最近交上来的一张内购凭证：谁交的、哪笔交易、哪个环境、怎么处理的 */
 interface IapLog {
@@ -57,7 +59,8 @@ export function SettingsPage() {
     if (!on && !(await confirmBox('关掉充值？', '关掉后不能再下新的充值单。已经在付款的那些单不受影响：付了照样到账。', { ok: '关掉', danger: true }))) return;
     try { pay.setData(await put('/pay/config', { topupOn: on })); toast(on ? '已打开，最多 30 秒生效' : '已关掉，最多 30 秒生效'); } catch (e) { fail(e); }
   };
-  const kyc = useLoad(() => get<{ required: boolean }>('/kyc/config'), []);
+  /** feeBeans: what one real-person verification costs ("2"); missing on a server older than 2026-12-14 */
+  const kyc = useLoad(() => get<{ required: boolean; feeBeans?: string }>('/kyc/config'), []);
   const match = useLoad(() => get<Match>('/match/config'), []);
   const fee = useLoad(() => get<{ videoPerMin: string }>('/call/fee'), []);
   const trip = useLoad(() => get<TripCfg>('/trip/config'), []);
@@ -96,8 +99,13 @@ export function SettingsPage() {
             <div className="card-hd">真人认证</div>
             <div className="card-bd rows">
               <div className="row">
-                <div><b>必须先做真人认证才能发言</b><p>打开后，没认证的人不能发消息（单聊、群聊）、发动态、评论、打语音和视频、发起和参加活动、约单；浏览、填资料、点喜欢不受影响。认证一次 1 牵豆。</p></div>
+                <div><b>必须先做真人认证才能发言</b><p>打开后，没认证的人不能发消息（单聊、群聊）、发动态、评论、打语音和视频、发起和参加活动、约单；浏览、填资料、点喜欢不受影响。</p></div>
                 {kyc.data ? <Switch on={kyc.data.required} onChange={setKyc} /> : <small>…</small>}
+              </div>
+              <div className="row" data-info="kyc-fee">
+                <div><b>认证一次扣多少牵豆</b><p>认证通过才扣，不通过不扣。刷脸找回账号、并号用的也是这个数（余额不够时平台出）。阿里云每刷一次脸收平台 1 元；在 iPhone App 里充的牵豆苹果要抽成，所以默认定成 2。改了最多 30 秒生效。</p></div>
+                <b>{kyc.data?.feeBeans !== undefined ? `${kyc.data.feeBeans} 牵豆` : '…'}</b>
+                <button className="btn ghost sm" onClick={() => num('认证一次扣多少牵豆', '填 0～100 的数，最多两位小数；0 就是不收。', kyc.data?.feeBeans ?? 2, async (n) => kyc.setData(await put('/kyc/config', { feeBeans: n })), (n) => n >= 0 && n <= 100 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, '填 0～100 的数，最多两位小数')}>改</button>
               </div>
             </div>
           </div>
@@ -129,6 +137,7 @@ export function SettingsPage() {
                 <div>
                   <b>允许在 iPhone App 里充值</b>
                   <p>档位 {iap.data?.products.map((p) => p.yuan).join('、') ?? '…'} 元，1 元 = 1 牵豆，和安卓、网页一样（苹果的抽成平台出）。只有新版 App 里才出现购买，老版本没有变化。充了就不退。和上面支付宝的开关互不影响，改了马上生效。</p>
+                  {!!iap.data?.thanksProducts?.length && <p data-info="iap-thanks">iPhone App 里的谢媒（{iap.data.thanksProducts.map((p) => p.yuan).join('、')} 元，共 {iap.data.thanksProducts.length} 档）也走苹果内购，也归这个开关管；另外还要「支付 → 结婚与谢媒」的总开关开着才出现。</p>}
                 </div>
                 {iap.data ? <Switch on={iap.data.on} onChange={setIap} /> : <small>…</small>}
               </div>

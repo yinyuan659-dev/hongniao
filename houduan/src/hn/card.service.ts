@@ -55,13 +55,18 @@ export class CardService {
     private readonly hn: HnService,
   ) {}
 
-  async card(viewerId: bigint, targetId: bigint) {
-    const self = viewerId === targetId;
+  /**
+   * admin = the back office looks at somebody's portrait (GET /admin/users/:id/card, 2026-12-14): the administrator sees what the
+   * person sees on their own page — drafts not confirmed yet and items left empty included — whatever state the account is in
+   * (banned, hidden, merged away). viewerId is not used then. Nothing here changes what other users see.
+   */
+  async card(viewerId: bigint, targetId: bigint, admin = false) {
+    const self = admin || viewerId === targetId;
     const [viewer, target] = await Promise.all([
       self ? null : this.prisma.user.findUnique({ where: { id: viewerId }, select: { gender: true } }),
       this.prisma.user.findUnique({ where: { id: targetId }, include: { albums: { where: { type: 1 }, orderBy: { sort: 'asc' } } } }),
     ]);
-    if (!target || target.status !== 0) throw new NotFoundException('用户不存在');
+    if (!target || (!admin && target.status !== 0)) throw new NotFoundException('用户不存在');
     // 和主页一样：只能看异性
     if (!self && viewer && viewer.gender === target.gender) throw new ForbiddenException('无法查看该用户');
 
