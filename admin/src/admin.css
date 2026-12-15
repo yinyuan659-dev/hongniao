@@ -137,6 +137,24 @@ select.inp { width: auto; padding-right: 6px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px; }
 
+/* 服务器面板（2026-12-15）：最上面那一条总的情况、报警记录、最近 24 小时的小折线 */
+.ops-sum { display: flex; align-items: baseline; gap: 14px; padding: 14px 18px; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--line); background: var(--card); border-left-width: 5px; }
+.ops-sum b { font-size: 17px; }
+.ops-sum span { color: var(--ink-2); font-size: 13px; }
+.ops-sum.ok { border-left-color: var(--green); }
+.ops-sum.warn { border-left-color: var(--orange); }
+.ops-sum.bad { border-left-color: var(--red); }
+.ops-sum.unknown { border-left-color: var(--ink-3); }
+.rows .row p.bad { color: var(--red); }
+.ops-log { border-top: 1px solid var(--line); font-size: 13px; }
+.ops-log p { margin-top: 6px; color: var(--ink-2); }
+.ops-log .num { font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.ops-log .btn { margin-top: 10px; }
+.sparks { border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.spark b { font-weight: 600; font-size: 13px; }
+.spark small { display: block; }
+.spark svg { display: block; margin-top: 4px; max-width: 100%; height: auto; }
+
 /* 抽屉（右边滑出来的那一层：一个群、一条线路的详情） */
 .drawer-dim { position: fixed; inset: 0; background: rgba(17, 24, 39, .35); z-index: 40; display: flex; justify-content: flex-end; }
 .drawer { width: 620px; max-width: 92vw; background: var(--bg); height: 100%; overflow-y: auto; box-shadow: -10px 0 30px rgba(17, 24, 39, .15); }

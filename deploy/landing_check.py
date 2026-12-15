@@ -106,7 +106,12 @@ def main():
             ok(gb['x'] >= 0 and gb['x'] + gb['width'] <= 360 and gb['height'] < 40, '360 宽时公安备案号一行放得下、没有折行', gb)
             icp = P.locator('footer a', has_text=ICP)
             ok(icp.count() == 1 and icp.get_attribute('href') == 'https://beian.miit.gov.cn' and icp.get_attribute('target') == '_blank', '页脚有 ICP 备案号，链接到工信部、新窗口打开')
-            ok(P.locator('.soon').count() == 2 and P.locator('.soon a').count() == 0 and P.locator('a[href$=".apk"]').count() == 0, '安卓、iPhone 是「即将上线」，不能点，页面里没有安装包的链接')
+            # 2026-12-15：安卓版可以下载了（正式签名的包，文件名固定 /app/yixianqian.apk）；iPhone 还是「即将上线」
+            apk = P.locator('a[href$=".apk"]')
+            ok(apk.count() == 1 and apk.get_attribute('href') == '/app/yixianqian.apk' and '下载安卓版' in apk.inner_text(), '安卓版有一个下载按钮，链到 /app/yixianqian.apk')
+            ok(P.locator('.soon').count() == 1 and P.locator('.soon a').count() == 0 and 'iPhone' in P.locator('.get', has=P.locator('.soon')).inner_text(), 'iPhone 还是「即将上线」，不能点')
+            head = P.evaluate("async () => { const r = await fetch('/app/yixianqian.apk', { method: 'HEAD' }); return [r.status, r.headers.get('content-type'), Number(r.headers.get('content-length'))]; }")
+            ok(head[0] == 200 and head[1] == 'application/vnd.android.package-archive' and head[2] > 10_000_000, '安装包在服务器上取得到，类型是安卓安装包（%s 字节）' % head[2], head)
             enters = P.locator('a', has_text='进入网页版')
             ok(enters.count() == 3 and all(enters.nth(i).get_attribute('href') == '/#/start' for i in range(3)), '三个「进入网页版」都去 /#/start')
             ok(no_overflow(P) == [], '360 宽没有横向溢出', no_overflow(P))

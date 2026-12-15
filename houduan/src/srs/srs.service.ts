@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { NODE_MBPS_DEFAULT, NODE_MBPS_MAX, validNodeMbps } from '../ops/ops.rules';
 
 /** 下发给客户端的媒体入口（所有节点安装路径/端口一致，只有 IP 不同） */
 export interface SrsEndpoint {
@@ -139,11 +140,15 @@ export class SrsService {
     if (!Number.isInteger(priority)) throw new BadRequestException('优先级必须是整数');
     const maxConnections = Number(body?.maxConnections ?? 40);
     if (!Number.isInteger(maxConnections) || maxConnections < 1) throw new BadRequestException('最大连接数必须 ≥ 1');
+    // Bandwidth cap in Mbps (2026-12-15, default 50): shown on the server panel, does not change node selection
+    const maxMbps = Number(body?.maxMbps ?? NODE_MBPS_DEFAULT);
+    if (!validNodeMbps(maxMbps)) throw new BadRequestException(`带宽上限填 1～${NODE_MBPS_MAX} 的整数（Mbps）`);
     return {
       ip,
       apiPort,
       priority,
       maxConnections,
+      maxMbps,
       name: String(body?.name ?? '').trim().slice(0, 40),
       remark: String(body?.remark ?? '').trim().slice(0, 200),
       enabled: body?.enabled == null ? true : !!body.enabled,

@@ -106,6 +106,10 @@ services:
       - ./secrets/alipay:/run/alipay:ro
       # The APNs key (.p8, a private key): on the host in /opt/hongniang/secrets/apns/, read-only in the container, never in the image or the repo
       - ./secrets/apns:/run/apns:ro
+      # 服务器面板（2026-12-15，后端 src/ops/）：主机探针每分钟写的那个文件（/opt/hongniang/status/host.json，
+      # 见 deploy/hoststat/hn_hoststat.py、deploy/ops_1_host.sh），只读挂进来。里面是整机网卡的流量、SSH 设置、对外开的端口、
+      # 系统更新、备份的时间——后端在容器里自己看不到的那些；没有密码、密钥。没装探针时这个目录是空的，面板上那几项写「看不到」。
+      - ./status:/run/hoststat:ro
 
   # 通话流媒体（WHIP / WHEP）。信令不对外：App 走 https://gphnai.com/rtc/v1/whip|whep/，nginx 在内网转给本容器的 1985；
   # 对外只有音视频用的 UDP 8000（安全组要放行 UDP 8000，注意是 UDP 不是 TCP）。SRS 自带的管理接口（1985 上的 /api/v1/…）外面访问不到。

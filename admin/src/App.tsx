@@ -12,6 +12,7 @@ import { OrdersPage } from './pages/Pay';
 import { PayeesPage } from './pages/Payees';
 import { MarryPage } from './pages/Marry';
 import { SettingsPage, VersionsPage } from './pages/Settings';
+import { NodesPage, ServerPage } from './pages/Server';
 
 /**
  * 平台后台（2026-12-02）：电脑上用的宽屏页面，左边分级菜单、右边数据和操作（用户 2026-11-28 定的样子，不出样稿）。
@@ -26,7 +27,8 @@ const MENU: [string, [string, string, string?][]][] = [
   ['旅行与活动', [['trips', '线路审核', 'trips'], ['events', '相亲活动'], ['groups', '群聊']]],
   ['支付', [['orders', '订单', 'refunds'], ['payees', '收款码审核', 'payees'], ['marry', '结婚与谢媒', 'rewards']]],
   ['安全', [['logs', '操作日志'], ['badwords', '违法有害词']]],
-  ['系统', [['settings', '开关与参数'], ['versions', 'App 版本']]],
+  // 服务器面板的红数字 = 现在开着几条报警（后端每分钟检查一次，houduan/src/ops/）
+  ['系统', [['server', '服务器面板', 'ops'], ['nodes', '通话节点'], ['settings', '开关与参数'], ['versions', 'App 版本']]],
 ];
 
 export interface Route { page: string; query: Record<string, string> }
@@ -105,9 +107,12 @@ export function App() {
       get<{ review: number }>('/pay/payees', { cat: 'review' }).catch(() => null),
       // Withdrawals of referral rewards waiting to be paid, or disputed by the referrer
       get<{ counts: Record<string, number> }>('/marry/withdraws', { size: 1 }).catch(() => null),
-    ]).then(([t, r, p, y, w]) => setBadges({
+      // Server panel: alarms that are open right now (missing on a backend older than 2026-12-15 → no number)
+      get<{ alerts: number }>('/ops/badge').catch(() => null),
+    ]).then(([t, r, p, y, w, s]) => setBadges({
       trips: (t?.counts?.review ?? 0) + (t?.intros?.length ?? 0), reports: r?.length ?? 0,
       refunds: p?.counts?.dispute ?? 0, payees: y?.review ?? 0, rewards: (w?.counts?.pending ?? 0) + (w?.counts?.dispute ?? 0),
+      ops: s?.alerts ?? 0,
     }));
   }, []);
   // 进来取一次；之后每分钟取一次、换页面时取一次（审完一条、处理完一条以后数字跟着变）
@@ -130,6 +135,7 @@ export function App() {
     users: <UsersPage {...props} />, reports: <ReportsPage {...props} />, moments: <MomentsPage {...props} />,
     trips: <TripsPage {...props} />, events: <EventsPage {...props} />, groups: <GroupsPage {...props} />, orders: <OrdersPage {...props} />, payees: <PayeesPage {...props} />, marry: <MarryPage {...props} />,
     logs: <LogsPage {...props} />, badwords: <BadwordsPage />, settings: <SettingsPage />, versions: <VersionsPage />,
+    server: <ServerPage />, nodes: <NodesPage />,
   }[route.page] ?? <UsersPage {...props} />;
 
   return (

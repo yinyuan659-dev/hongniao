@@ -697,6 +697,10 @@ model SrsNode {
   priority       Int      @default(100)
   /// 最大连接数（同时在该节点上通话的人数），超了自动落到下一个节点
   maxConnections Int      @default(40) @map("max_connections")
+  /// This node's bandwidth cap in Mbps (owner 2026-12-15: 50 at most by default). Only read by the server panel (src/ops/):
+  /// it says how full the node is and warns when maxConnections is more than the bandwidth can carry. It does not change
+  /// which node a call goes to — that is still priority and maxConnections.
+  maxMbps        Int      @default(50) @map("max_mbps")
   enabled        Boolean  @default(true)
   /// 默认（源）节点：部署新节点时以它为模板复制源码与配置；全局仅一个
   isDefault      Boolean  @default(false) @map("is_default")
