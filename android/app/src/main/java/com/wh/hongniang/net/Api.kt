@@ -32,6 +32,11 @@ data class ApiResp(
 data class UserProfile(
     val id: String,
     val shortId: String? = null,
+    /**
+     * The 11-digit account number (made by the server at registration; only sent for one's own account). An account an
+     * administrator put on the list can be logged into with it from the register screen (RegisterScreen.kt).
+     */
+    val accountNo: String? = null,
     val nickname: String,
     val avatar: String = "",
     val gender: Int,
@@ -199,6 +204,39 @@ object Api {
         get() = prefs.getString("did", null)
         set(value) = prefs.edit().putString("did", value).apply()
 
+    /**
+     * The server no longer accepts this login: an API request answered code 401 (the only source is the login guard,
+     * houduan/src/auth/jwt-auth.guard.ts: token expired, this device was removed, the account was merged away or closed), or the
+     * chat connection was closed with 4001 for the same reason. Normally the App hears about a removed device through a push
+     * ({ op: 'device', event: 'removed' }); this is for when that push was missed.
+     *
+     * Set by AppRoot: go back to the start page and enter again — the server then says which account this device belongs to
+     * now, if any. Called on the main thread, once per dead token (the token and the device row id are already forgotten).
+     */
+    @Volatile
+    var onLoginDead: (() -> Unit)? = null
+
+    // lazy: unit tests touch this object without an Android main looper
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /**
+     * Report that the server refused [sent] (the token the request / connection was made with). Decided on the main thread,
+     * where every other change of the token happens: an answer that belongs to a login already replaced or forgotten is ignored.
+     */
+    fun loginRefused(code: Int, sent: String?) {
+        if (code != 401 || sent.isNullOrEmpty()) return
+        mainHandler.post {
+            if (!loginDeadFor(code, sent, token)) return@post
+            token = null
+            did = null
+            onLoginDead?.invoke()
+        }
+    }
+
+    /** Does this answer mean the login the App holds right now is dead: code 401, to a request made with the current token */
+    internal fun loginDeadFor(code: Int, sent: String?, current: String?): Boolean =
+        code == 401 && !sent.isNullOrEmpty() && sent == current
+
     /** 男方视频通话默认是否开启自己画面（默认关闭，仅男方"我的"页可设置） */
     var camDefaultOn: Boolean
         get() = prefs.getBoolean("cam_default_on", false)
@@ -230,10 +268,12 @@ object Api {
                 .addFormDataPart("file", filename, fileBody)
                 .build()
             val builder = Request.Builder().url("$BASE_URL/api/upload/$kind").post(body)
-            token?.let { builder.header("Authorization", "Bearer $it") }
+            val sent = token
+            sent?.let { builder.header("Authorization", "Bearer $it") }
             val resp = client.newCall(builder.build()).execute()
             val text = resp.body?.string() ?: throw ApiException(-1, t("common.networkError"))
             val parsed = json.decodeFromString<ApiResp>(text)
+            loginRefused(parsed.code, sent)
             if (parsed.code != 0) throw ApiException(parsed.code, parsed.msg)
             (parsed.data as kotlinx.serialization.json.JsonObject)["url"]!!
                 .let { (it as kotlinx.serialization.json.JsonPrimitive).content }
@@ -260,12 +300,14 @@ object Api {
                 .addFormDataPart("file", name, fileBody)
                 .build()
             val builder = Request.Builder().url("$BASE_URL/api/upload/$path").post(body)
-            token?.let { builder.header("Authorization", "Bearer $it") }
+            val sent = token
+            sent?.let { builder.header("Authorization", "Bearer $it") }
             uploadClient.newCall(builder.build()).execute().use { resp ->
                 // Cloudflare / nginx 拦下超大包体时回的是 HTML 413
                 if (resp.code == 413) throw ApiException(413, t("chat.file.tooLarge", "name" to name))
                 val text = resp.body?.string() ?: throw ApiException(-1, t("common.networkError"))
                 val parsed = json.decodeFromString<ApiResp>(text)
+                loginRefused(parsed.code, sent)
                 if (parsed.code != 0) throw ApiException(parsed.code, parsed.msg)
                 parsed.data!!
             }
@@ -289,7 +331,8 @@ object Api {
     suspend fun request(path: String, method: String = "GET", body: JsonObject? = null): JsonElement? =
         withContext(Dispatchers.IO) {
             val builder = Request.Builder().url("$BASE_URL/api$path")
-            token?.let { builder.header("Authorization", "Bearer $it") }
+            val sent = token
+            sent?.let { builder.header("Authorization", "Bearer $it") }
             when (method) {
                 "GET" -> builder.get()
                 else -> builder.method(method, (body?.toString() ?: "{}").toRequestBody(jsonMedia))
@@ -297,6 +340,8 @@ object Api {
             val resp = client.newCall(builder.build()).execute()
             val text = resp.body?.string() ?: throw ApiException(-1, t("common.networkError"))
             val parsed = json.decodeFromString<ApiResp>(text)
+            // 401 = the server no longer accepts this login: forget it and enter again (see onLoginDead)
+            loginRefused(parsed.code, sent)
             if (parsed.code != 0) throw ApiException(parsed.code, parsed.msg, parsed.reason)
             parsed.data
         }

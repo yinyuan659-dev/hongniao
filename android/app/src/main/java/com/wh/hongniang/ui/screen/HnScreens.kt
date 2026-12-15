@@ -58,6 +58,58 @@ val HnPageBg = Brush.verticalGradient(listOf(Color(0xFFFFE2E8), Color(0xFFFFF8F4
 /** 导航到某个内嵌网页：route 是网页里 # 后面的路径，例如 /card/me、/ai-fee */
 fun hnH5(route: String): String = "h5?route=" + android.net.Uri.encode(route)
 
+// ---------- Small server answers the native pages read (2026-12-14: verification fee, marriage, referral rewards) ----------
+
+/**
+ * What the native pages need from GET /kyc/status.
+ * need: the platform asks for the real-person verification and I have not done it.
+ * feeBeans: what one verification costs right now, without trailing zeros ("2", "1.5"). An admin setting since 2026-12-14;
+ * null = the server did not say (an older server), or said something that is not a plain amount.
+ */
+data class KycBrief(val need: Boolean, val feeBeans: String?)
+
+private val BEANS_AMOUNT = Regex("""\d{1,6}(\.\d{1,2})?""")
+
+fun kycBriefOf(s: JsonObject): KycBrief {
+    fun flag(k: String) = (s[k] as? JsonPrimitive)?.content == "true"
+    val fee = (s["feeBeans"] as? JsonPrimitive)?.content?.trim()?.takeIf { BEANS_AMOUNT.matches(it) }
+    return KycBrief(need = flag("required") && !flag("realname"), feeBeans = fee)
+}
+
+/** null = the request failed (keep what the page already shows) */
+suspend fun fetchKycBrief(): KycBrief? = runCatching { kycBriefOf(Api.request("/kyc/status") as JsonObject) }.getOrNull()
+
+/**
+ * "认证一次 2 牵豆". The amount is the server's ([KycBrief.feeBeans]); while it is not known the sentence carries no number
+ * rather than a guessed one. Same wording as the web page and the iPhone App (kycFeeLine in DeepChatView.swift).
+ */
+fun kycFeeLine(fee: String?): String =
+    if (!fee.isNullOrEmpty()) "认证一次 $fee 牵豆" else "认证要扣牵豆，多少以认证页上写的为准"
+
+/** GET /marry/with/{peerId} — only what the chat menu needs. state: none | waiting | asked | confirmed | denied | taken */
+@Serializable
+data class MarryStateBrief(val on: Boolean = false, val mutual: Boolean = false, val state: String = "none") {
+    /**
+     * Whether the single chat's menu shows "我们结婚了" (opens the web page /marry/{peerId}): a confirmed marriage always;
+     * otherwise only while the feature is on and there is something to do (we like each other) or to see (a claim was made).
+     */
+    val showEntry: Boolean get() = state == "confirmed" || (on && (mutual || state != "none"))
+}
+
+/**
+ * GET /marry/rewards → the "推荐奖励" row of the Me page. null = no row (the feature is off and nothing was ever earned);
+ * otherwise the amount that can be withdrawn right now, in yuan ("361.81").
+ */
+fun rewardsRowOf(o: JsonObject): String? {
+    val on = (o["on"] as? JsonPrimitive)?.content == "true"
+    val any = (o["list"] as? kotlinx.serialization.json.JsonArray)?.isNotEmpty() == true
+    if (!on && !any) return null
+    return (o["available"] as? JsonPrimitive)?.content?.takeIf { it.toDoubleOrNull() != null } ?: "0.00"
+}
+
+/** GET /marry/mine → am I in a confirmed marriage (the Me page then shows the row that opens the congratulation page) */
+fun marriedOf(o: JsonObject): Boolean = o["married"] is JsonObject
+
 /** AI 红娘的头像：渐变小球 + 爱心 */
 @Composable
 fun HnOrb(size: Dp = 38.dp) {
@@ -282,7 +334,7 @@ fun rememberWebFileChooser(): (android.webkit.ValueCallback<Array<android.net.Ur
 @Composable
 fun HnWebScreen(
     route: String, onBack: () -> Unit, onNav: (String) -> Unit, onOpenChat: (convId: String, targetId: String, title: String) -> Unit,
-    /** 网页里换了登录身份（刷脸找回成功、并号进了原来的账号）：原生重新进入一次 */
+    /** 网页里换了登录身份（刷脸找回成功、并号进了原来的账号），or the account was closed there (action "signedOut")：原生重新进入一次 */
     onSession: () -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -418,6 +470,9 @@ private class HnJsBridge(
         val convId = arg("conversationId").filter { it.isDigit() }
         GameLog.d("bridge.hn action=$action edit=$edit id=$id")
         main.post {
+            // This page is gone already (closed, or the App went back to its start page): whatever the web page still had queued
+            // must not act on the page that is on top now. After "signedOut" the web page sends a "close" 0.8 s later.
+            if (!alive) return@post
             when (action) {
                 "close" -> onBack()
                 "interview" -> onNav(if (edit.isEmpty()) "interview" else "interview?edit=$edit")
@@ -439,6 +494,15 @@ private class HnJsBridge(
                         Api.did = arg("did").filter { it.isDigit() }.ifEmpty { null }
                         onSession()
                     }
+                }
+                // The person closed the account on the web page (/account/close, 2026-12-14): every token of the account is dead
+                // on the server. Forget the token and this device's row id, then enter again from the start page (which closes
+                // this page); the server answers "not registered" and the App ends on the register page.
+                "signedOut" -> {
+                    alive = false
+                    Api.token = null
+                    Api.did = null
+                    onSession()
                 }
             }
         }

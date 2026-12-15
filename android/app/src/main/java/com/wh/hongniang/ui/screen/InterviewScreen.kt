@@ -103,6 +103,8 @@ fun InterviewScreen(myAvatar: String, myCity: String, onBack: () -> Unit, onNav:
     var inviteOff by remember { mutableStateOf(false) }
     /** 后台要求先做实人认证、而我还没做 */
     var needKyc by remember { mutableStateOf(false) }
+    /** What one verification costs right now, in beans (the server's setting); null = not known, the sentence then carries no number */
+    var kycFee by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     /** 画像出来以后，正在重新回答的那一题 */
     var editing by remember { mutableStateOf<String?>(null) }
@@ -139,10 +141,7 @@ fun InterviewScreen(myAvatar: String, myCity: String, onBack: () -> Unit, onNav:
     // 后台要求先做实人认证、而我还没做：答完题后多一步「去完成实人认证」。认证完（网页通知原生）会重新取一次
     LaunchedEffect(state?.complete, HnEvents.version) {
         if (state?.complete != true) return@LaunchedEffect
-        runCatching { Api.request("/kyc/status") as? kotlinx.serialization.json.JsonObject }.getOrNull()?.let { s ->
-            fun flag(k: String) = (s[k] as? JsonPrimitive)?.content == "true"
-            needKyc = flag("required") && !flag("realname")
-        }
+        fetchKycBrief()?.let { needKyc = it.need; kycFee = it.feeBeans }
     }
     val current = when {
         state == null -> null
@@ -246,7 +245,7 @@ fun InterviewScreen(myAvatar: String, myCity: String, onBack: () -> Unit, onNav:
                     }
                     // 最后一步：实人认证（后台要求且还没做时才出现；做过才能聊天 / 发动态 / 评论）。认证页是网页，内嵌打开
                     if (needKyc && editing == null) {
-                        HnBubble("最后一步：做个实人认证，画像就完成了，之后就能发动态、评论、视频见面。身份证 + 刷脸，一次完成，扣 1 牵豆。", mine = false)
+                        HnBubble("最后一步：做个实人认证，画像就完成了，之后就能发动态、评论、视频见面。身份证 + 刷脸，一次完成。${kycFeeLine(kycFee)}。", mine = false)
                         Column(Modifier.padding(start = 46.dp, bottom = 12.dp).widthIn(max = 330.dp)) {
                             HnButton("去完成实人认证", Modifier.fillMaxWidth(), height = 44.dp) { onNav(hnH5("/kyc?next=/interview")) }
                         }
@@ -529,11 +528,15 @@ fun MatchProfileCard(p: com.wh.hongniang.net.MatchProfile) {
 /** 后台要求先做实人认证、没做就发消息时的提示框：带去认证页（网页，内嵌打开） */
 @Composable
 fun NeedKycDialog(onDismiss: () -> Unit, onGo: () -> Unit) {
+    // What one verification costs is the server's setting: asked for when the dialog shows. Until the answer is here (or when it
+    // does not come) the sentence carries no number rather than a guessed one.
+    var fee by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { fee = fetchKycBrief()?.feeBeans }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Bg2,
         title = { Text("先完成实人认证", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = { Text("发动态、评论、视频见面都要先做实人认证。\n身份证 + 刷脸，扣 1 牵豆。", color = TextSub, fontSize = 14.sp, lineHeight = 22.sp) },
+        text = { Text("发动态、评论、视频见面都要先做实人认证。\n身份证 + 刷脸，${kycFeeLine(fee)}。", color = TextSub, fontSize = 14.sp, lineHeight = 22.sp) },
         confirmButton = { Text("去认证", color = Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRippleClick(onGo).padding(8.dp)) },
         dismissButton = { Text("以后再说", color = TextSub, modifier = Modifier.noRippleClick(onDismiss).padding(8.dp)) },
     )

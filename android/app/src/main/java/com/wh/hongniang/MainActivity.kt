@@ -201,12 +201,25 @@ fun AppRoot() {
         onDispose { remove() }
     }
 
-    // 登录身份换了（刷脸找回成功、并号进了原来的账号、本机被别的设备移除）：断开聊天连接，回到启动页重新进入一次。
+    // 登录身份换了（刷脸找回成功、并号进了原来的账号、本机被别的设备移除、the person closed the account on the web page）：
+    // 断开聊天连接，回到启动页重新进入一次。
     // 这台设备现在挂在哪个账号下由服务器说了算：挂着就登录那个账号，不认识了就去注册页。
     fun restart() {
         WsClient.close()
         user = null
         nav.navigate("boot") { popUpTo(nav.graph.id) { inclusive = true } }
+    }
+
+    // The server no longer accepts this login (an API answer 401, or the chat connection closed with 4001): the push about a
+    // removed device was missed, or the token expired. Api has already forgotten the token; enter again from the start page.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        Api.onLoginDead = {
+            if (user != null) {
+                android.widget.Toast.makeText(context, "登录已失效，正在重新进入", android.widget.Toast.LENGTH_LONG).show()
+                restart()
+            }
+        }
+        onDispose { Api.onLoginDead = null }
     }
 
     // 登录设备相关的实时消息：有新设备通过刷脸登录了这个账号 → 弹提醒；本机被移除了 → 退出
@@ -284,6 +297,8 @@ fun AppRoot() {
                 // 注册完直接去 AI 红娘那里做资料收集（返回就是主页）
                 RegisterScreen(
                     onDone = { user = it; nav.navigate("main") { popUpTo("register") { inclusive = true } }; nav.navigate("interview") },
+                    // Logged in with the 11-digit account number: an account that exists already, so straight to the main page
+                    onAccountLogin = { user = it; nav.navigate("main") { popUpTo("register") { inclusive = true } } },
                     // 换了手机：刷脸找回原来的账号（网页）。?dev= 把本机的设备号带给网页，找回成功后挂到账号上的是这台手机
                     onRecover = { nav.navigate(hnH5("/recover?dev=${Api.deviceId}")) },
                 )
@@ -396,6 +411,8 @@ fun AppRoot() {
                     onBack = { nav.popBackStack() },
                     onNav = { nav.navigate(it) },
                     onOpenChat = { convId, targetId, title -> nav.navigate("chatroom/$convId?targetId=$targetId&title=${Uri.encode(title)}") },
+                    // Same web container as "h5": should the page inside ever end the login ("signedOut"), the App must not be left on it
+                    onSession = ::restart,
                 )
             }
             page("u-home/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->

@@ -6,7 +6,9 @@ import com.wh.hongniang.ui.screen.IC_BELL
 import com.wh.hongniang.ui.screen.IC_CAR
 import com.wh.hongniang.ui.screen.IC_CHEVRON
 import com.wh.hongniang.ui.screen.IC_LEAF
+import com.wh.hongniang.ui.screen.IC_LIST
 import com.wh.hongniang.ui.screen.IC_USERS
+import com.wh.hongniang.ui.screen.IC_X
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +57,12 @@ class GroupIconPathTest {
         check("测试（人）", IC_USERS)
         check("箭头", IC_CHEVRON)
         check("活动提醒（铃铛）", IC_BELL)
+    }
+
+    /** The two icons added to the "Me" page on 2026-12-14 ("我的账号", "注销账号") */
+    @Test
+    fun meRowIconsParse() {
+        check("我的账号（列表）", IC_LIST)
+        check("注销账号（叉）", IC_X)
     }
 }

@@ -54,20 +54,26 @@ fun MeScreen(modifier: Modifier = Modifier, initialUser: UserProfile?, onNav: (S
     var aiBalance by remember { mutableStateOf<String?>(null) }
     /** 后台要求先做实人认证、而我还没做：显示一行「真人认证 · 未完成」（做过才能发动态 / 评论 / 视频见面） */
     var needKyc by remember { mutableStateOf(false) }
+    /** What one verification costs right now, in beans (the server's setting); null = not known, the sentence then carries no number */
+    var kycFee by remember { mutableStateOf<String?>(null) }
     /** 能登录这个账号的设备有几台；null = 还没取到 */
     var deviceCount by remember { mutableStateOf<Int?>(null) }
+    /** Referral rewards (web page /rewards): null = no row (the feature is off and nothing was earned); otherwise what can be withdrawn right now, in yuan */
+    var rewardsAvailable by remember { mutableStateOf<String?>(null) }
+    /** In a confirmed marriage: shows the row that opens the congratulation page (web page /marry) */
+    var married by remember { mutableStateOf(false) }
     LaunchedEffect(HnEvents.version) {
         me = runCatching { Api.getObj<UserProfile>("/user/me") }.getOrNull() ?: me
         aiBalance = runCatching {
             ((Api.request("/ai-wallet") as? kotlinx.serialization.json.JsonObject)?.get("balance") as? kotlinx.serialization.json.JsonPrimitive)?.content
         }.getOrNull() ?: aiBalance
-        runCatching { Api.request("/kyc/status") as? kotlinx.serialization.json.JsonObject }.getOrNull()?.let { s ->
-            fun flag(k: String) = (s[k] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
-            needKyc = flag("required") && !flag("realname")
-        }
+        fetchKycBrief()?.let { needKyc = it.need; kycFee = it.feeBeans }
         runCatching { Api.request("/devices") as? kotlinx.serialization.json.JsonObject }.getOrNull()?.let { d ->
             deviceCount = (d["devices"] as? kotlinx.serialization.json.JsonArray)?.size ?: deviceCount
         }
+        // Marriage / referral rewards: the rows appear only when there is something behind them. A failed request changes nothing.
+        runCatching { Api.request("/marry/mine") as kotlinx.serialization.json.JsonObject }.onSuccess { married = marriedOf(it) }
+        runCatching { Api.request("/marry/rewards") as kotlinx.serialization.json.JsonObject }.onSuccess { rewardsAvailable = rewardsRowOf(it) }
     }
     // 平台把我设成领队 / 取消领队：服务器推 { op: 'trip', data: { event: 'leader', on } }，「领队后台」那一行当场出现 / 消失
     DisposableEffect(Unit) {
@@ -176,13 +182,39 @@ fun MeScreen(modifier: Modifier = Modifier, initialUser: UserProfile?, onNav: (S
                 }
             }
             // 账号与安全：真人认证（后台要求且还没做时才出现）、登录设备（换手机刷脸找回后会多出来，可以移除）；点进去都是网页
-            MeGroup("账号与安全", footer = if (needKyc) "做过真人认证才能发动态、评论、视频见面。认证一次 1 牵豆。" else null) {
+            MeGroup("账号与安全", footer = if (needKyc) "做过真人认证才能发动态、评论、视频见面。${kycFeeLine(kycFee)}。" else null) {
                 if (needKyc) {
                     MeCell(IC_SHIELD, Color(0xFFFF9500), "真人认证", first = true, onClick = { onNav(hnH5("/kyc?next=/me")) }) { MeValue("未完成", dot = true) }
                 }
                 MeCell(IC_LOCK, Color(0xFF007AFF), "登录设备", first = !needKyc, onClick = { onNav(hnH5("/devices")) }) { MeValue(deviceCount?.let { "$it 台" }) }
+                // The 11-digit account number of this account. Tap = copy.
+                val accountNo = u.accountNo.orEmpty()
+                if (accountNo.isNotEmpty()) {
+                    MeCell(IC_LIST, Color(0xFF8E8E93), "我的账号", onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(accountNo))
+                        android.widget.Toast.makeText(ctx, "账号已复制", android.widget.Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text(accountNo, color = TextSub, fontSize = 15.sp, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+                    }
+                }
                 // My inviter (web page): people who registered in the App fill in the inviter's 6-digit ID here; binds once, never changes
                 MeCell(IC_USERS, Color(0xFFFF9F0A), "我的邀请人", onClick = { onNav(hnH5("/inviter")) }) { MeValue() }
+                // Payee codes (web page): my own WeChat / Alipay QR codes. A referrer's withdrawal is paid to them, a leader's trip money too.
+                // Shown once the real-person verification is done (uploading a code needs it anyway), and to leaders.
+                if (u.realname || u.isLeader) {
+                    MeCell(IC_WALLET, Color(0xFF34C759), "收款方式", onClick = { onNav(hnH5("/payee")) }) { MeValue() }
+                }
+                // Referral rewards (web page): what I earned when people I referred married and paid a thank-you. Frozen for a while,
+                // then withdrawn on that page (paid out by the platform by hand); the row shows what can be withdrawn right now.
+                rewardsAvailable?.let { w ->
+                    MeCell(IC_WALLET, Color(0xFF34C759), "推荐奖励", onClick = { onNav(hnH5("/rewards")) }) {
+                        MeValue(if ((w.toDoubleOrNull() ?: 0.0) > 0) "可提现 ¥$w" else null)
+                    }
+                }
+                // Both confirmed "we got married": the congratulation page (web page; the thank-you is paid from there, in the phone's browser)
+                if (married) {
+                    MeCell(IC_HEART, Accent, "我们结婚了", onClick = { onNav(hnH5("/marry")) }) { MeValue() }
+                }
             }
             MeGroup(
                 t("me.group.settings"),
@@ -225,6 +257,9 @@ fun MeScreen(modifier: Modifier = Modifier, initialUser: UserProfile?, onNav: (S
             MeGroup(t("me.group.about")) {
                 MeCell(IC_DOC, Color(0xFF8E8E93), t("agreement.userTitle"), first = true, onClick = { agreement = false }) { MeValue() }
                 MeCell(IC_SHIELD, Color(0xFF8E8E93), t("agreement.privacyTitle"), onClick = { agreement = true }) { MeValue() }
+                // Closing one's own account (web page /account/close): the page explains what is lost and asks to type a word;
+                // when it is done it tells native "signedOut" (HnJsBridge in HnScreens.kt) and the App goes back to its start page.
+                MeCell(IC_X, Color(0xFF8E8E93), "注销账号", onClick = { onNav(hnH5("/account/close")) }) { MeValue() }
             }
             Text(
                 "${t("app.name")} ${com.wh.hongniang.BuildConfig.VERSION_NAME}", color = TextDim, fontSize = 12.sp,
@@ -374,6 +409,9 @@ private val IC_DOC = listOf(
     "M16 13H8",
     "M16 17H8",
 )
+// "我的账号" / "注销账号": the same icons the web page uses for these rows (list / x in hn.tsx). internal: GroupIconPathTest parses them
+internal val IC_LIST = listOf("M3 12h.01", "M3 18h.01", "M3 6h.01", "M8 12h13", "M8 18h13", "M8 6h13")
+internal val IC_X = listOf("M18 6 6 18", "m6 6 12 12")
 
 /** 语言选择：跟随系统 + 打包进来的每种语言（名字用各自的语言写） */
 @Composable

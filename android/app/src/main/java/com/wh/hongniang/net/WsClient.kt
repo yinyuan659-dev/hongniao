@@ -90,6 +90,13 @@ object WsClient {
                     mainHandler.post { listeners.forEach { l -> runCatching { l(frame) } } }
                 }
 
+                // The server closes with 4001 when it does not accept the token (expired, device removed, account merged away or
+                // closed — houduan/src/im/im.gateway.ts). Same meaning as an API answer 401: forget the login and enter again.
+                // Without this the App would try to reconnect with the dead token every 3 seconds, forever.
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    if (code == 4001) Api.loginRefused(401, token)
+                }
+
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     ws = null
                     if (!manualClose) { dropped = true; reconnectLater() }

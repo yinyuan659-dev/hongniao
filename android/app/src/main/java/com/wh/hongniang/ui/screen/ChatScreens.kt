@@ -523,6 +523,14 @@ fun ChatRoomScreen(
     }
     val leaderChat = targetId.isNotEmpty() && (peerLeader == true || myIsLeader) && rel?.state != "mutual"
 
+    // Marriage confirmation (web page /marry/<peer>, server houduan/src/marry/): where the two of us stand. The menu entry
+    // "我们结婚了" shows only while there is something to do or to see (MarryStateBrief.showEntry). Single chat only; null = not
+    // asked yet. Asked again when we come to like each other, on coming back from a web page, and after a reconnect.
+    var marry by remember(targetId) { mutableStateOf<MarryStateBrief?>(null) }
+    LaunchedEffect(targetId, MatchCenter.version, HnEvents.version, reopen) {
+        if (targetId.isNotEmpty()) runCatching { Api.getObj<MarryStateBrief>("/marry/with/$targetId") }.onSuccess { marry = it }
+    }
+
     // 离开聊天页：让消息列表和底部「消息」上的数字重新取一次（见 ChatEvents）
     DisposableEffect(convId) { onDispose { ChatEvents.version++ } }
 
@@ -1009,6 +1017,10 @@ fun ChatRoomScreen(
                         // 能不能打由服务器决定：没互相喜欢会弹说明（VideoNeedLikeDialog），别的原因给一句提示
                         if (rel?.state != "ended" && !leaderChat) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("视频见面", fontSize = 14.sp, color = TextMain) }, onClick = { menu = false; onCall(2) })
+                        }
+                        // We got married: the confirmation / congratulation page (web). Same condition as the iPhone App and the web page.
+                        if (marry?.showEntry == true) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("我们结婚了", fontSize = 14.sp, color = TextMain) }, onClick = { menu = false; onNav(hnH5("/marry/$targetId")) })
                         }
                         androidx.compose.material3.DropdownMenuItem(text = { Text("举报", fontSize = 14.sp, color = TextMain) }, onClick = { menu = false; reportUser = true })
                         // 不合适，不再联系：任何时候都能点（2026-11-27 起谁都能先发消息，这是不想被打扰时唯一的办法）；自己已经点过的不再显示
